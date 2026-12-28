@@ -53,6 +53,12 @@ Malformed JSON, invalid fields and extra fields return `400`. Missing or unsuppo
 
 Each candidate records a category and a zero-based character range in the original Python string. The start is inclusive and the end is exclusive. The detector returns overlapping candidates and uses structural rules, so it may flag lookalikes or miss unsupported formats. Detection runs outside the HTTP request path.
 
+## Standalone conversation transformation
+
+Create one `app.transformation.Transformer` per request. `transform_messages(messages)` returns fresh `ChatMessage` objects in the original order and roles. `transform_text(text)` transforms one string using the same request-local state. Both operate in memory.
+
+The default `tokenize` mode assigns numbered labels such as `[EMAIL_1]` and reuses them for the same category and exact original value within the request. The `mask` mode uses category labels such as `[EMAIL]`. In either mode, overlaps between different categories produce one `[REDACTED]` covering the entire overlapping region.
+
 ## Run the tests
 
 ```sh
@@ -61,4 +67,4 @@ python -m pytest
 
 ## Current limitations
 
-The endpoint only validates requests. Transformation and provider forwarding remain disabled. The response contains no conversation text.
+The endpoint only validates requests. Provider forwarding remains disabled. The response contains no conversation text.
