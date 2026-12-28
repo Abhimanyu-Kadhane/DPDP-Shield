@@ -43,6 +43,16 @@ curl -sS http://127.0.0.1:8000/v1/chat/completions \
 
 Malformed JSON, invalid fields and extra fields return `400`. Missing or unsupported media types return `415`. Images, multimodal content, tools, and streaming options (including `stream: false`) are unsupported.
 
+## Standalone identifier detection
+
+`app.detection.detect(text)` scans one string for three kinds of candidates:
+
+- `EMAIL` covers common ASCII email addresses with dotted domains and a final suffix of at least two letters, such as `support+refund@example.co.in`.
+- `MOBILE` covers ten ASCII digits starting with `6`–`9`, with optional `+91` and an optional single ASCII space or hyphen after the prefix or between the two five-digit groups.
+- `PAN` covers five ASCII letters, four ASCII digits and one ASCII letter, in any letter case.
+
+Each candidate records a category and a zero-based character range in the original Python string. The start is inclusive and the end is exclusive. The detector returns overlapping candidates and uses structural rules, so it may flag lookalikes or miss unsupported formats. Detection runs outside the HTTP request path.
+
 ## Run the tests
 
 ```sh
@@ -51,4 +61,4 @@ python -m pytest
 
 ## Current limitations
 
-The endpoint only validates requests. Detection, transformation, and provider forwarding remain disabled. The response contains no conversation text.
+The endpoint only validates requests. Transformation and provider forwarding remain disabled. The response contains no conversation text.
