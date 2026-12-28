@@ -20,7 +20,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 The server listens on `127.0.0.1:8000` with request access logging and API documentation disabled.
 
-## Validate a chat request
+## Send a chat request
 
 `POST /v1/chat/completions` accepts `application/json`, with or without parameters such as `charset=utf-8`. The JSON object must contain `model` set to `"mock"` and a nonempty `messages` list. Each message must contain a `role` of `system`, `user`, or `assistant` and a plain text `content` string.
 
@@ -37,7 +37,7 @@ curl -sS http://127.0.0.1:8000/v1/chat/completions \
 
 | HTTP status | Response |
 | --- | --- |
-| `200` | `{"status":"validated"}` |
+| `200` | `{"model":"mock","choices":[{"message":{"role":"assistant","content":"The customer is waiting for a refund."}}]}` |
 | `400` | `{"error":{"code":"invalid_request","message":"Invalid chat request."}}` |
 | `415` | `{"error":{"code":"unsupported_media_type","message":"Content-Type must be application/json."}}` |
 
@@ -51,7 +51,7 @@ Malformed JSON, invalid fields and extra fields return `400`. Missing or unsuppo
 - `MOBILE` covers ten ASCII digits starting with `6`–`9`, with optional `+91` and an optional single ASCII space or hyphen after the prefix or between the two five-digit groups.
 - `PAN` covers five ASCII letters, four ASCII digits and one ASCII letter, in any letter case.
 
-Each candidate records a category and a zero-based character range in the original Python string. The start is inclusive and the end is exclusive. The detector returns overlapping candidates and uses structural rules, so it may flag lookalikes or miss unsupported formats. Detection runs outside the HTTP request path.
+Each candidate records a category and a zero-based character range in the original Python string. The start is inclusive and the end is exclusive. The detector returns overlapping candidates and uses structural rules, so it may flag lookalikes or miss unsupported formats.
 
 ## Standalone conversation transformation
 
@@ -67,4 +67,4 @@ python -m pytest
 
 ## Current limitations
 
-The endpoint only validates requests. Provider forwarding remains disabled. The response contains no conversation text.
+The gateway uses the in-process mock provider with a fixed synthetic assistant reply.

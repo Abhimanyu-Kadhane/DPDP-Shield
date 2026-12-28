@@ -1,9 +1,10 @@
 import json
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app import main
 from app.schemas import ChatRequest
 
 CHAT_URL = "/v1/chat/completions"
@@ -24,7 +25,7 @@ REFUND_REQUEST = {
 
 @pytest.fixture
 def client():
-    with TestClient(app) as test_client:
+    with TestClient(main.app) as test_client:
         yield test_client
 
 
@@ -38,11 +39,16 @@ def assert_invalid_request(response):
 @pytest.mark.parametrize(
     "headers", [JSON_HEADERS, {"CONTENT-TYPE": "Application/JSON; charset=utf-8"}]
 )
-def test_valid_conversation_returns_only_status(client, headers):
+def test_valid_conversation_returns_mock_completion(client, headers):
     response = client.post(CHAT_URL, headers=headers, json=REFUND_REQUEST)
 
     assert response.status_code == 200
-    assert response.json() == {"status": "validated"}
+    assert response.json() == {
+        "model": "mock",
+        "choices": [
+            {"message": {"role": "assistant", "content": "The customer is waiting for a refund."}}
+        ],
+    }
 
 
 def test_schema_preserves_message_roles_text_and_order():
@@ -59,7 +65,9 @@ def test_accepts_empty_text_and_custom_role_order_without_a_user_message(client)
     assert response.status_code == 200
 
 
-def test_image_in_final_message_invalidates_the_entire_conversation(client):
+def test_image_in_final_message_invalidates_the_entire_conversation(client, monkeypatch):
+    provider = Mock()
+    monkeypatch.setattr(main, "mock_chat_completion", provider)
     image_message = {
         "role": "user",
         "content": [
@@ -72,6 +80,7 @@ def test_image_in_final_message_invalidates_the_entire_conversation(client):
     response = client.post(CHAT_URL, json=REFUND_REQUEST | {"messages": messages})
 
     assert_invalid_request(response)
+    provider.assert_not_called()
 
 
 @pytest.mark.parametrize(
