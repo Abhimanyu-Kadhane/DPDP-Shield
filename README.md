@@ -18,9 +18,32 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-The server listens on `127.0.0.1:8000` with request access logging disabled.
+The server listens on `127.0.0.1:8000` with request access logging and API documentation disabled.
 
-## Run the test
+## Validate a chat request
+
+`POST /v1/chat/completions` accepts `application/json`, with or without parameters such as `charset=utf-8`. The JSON object must contain `model` set to `"mock"` and a nonempty `messages` list. Each message must contain a `role` of `system`, `user`, or `assistant` and a plain text `content` string.
+
+```sh
+curl -sS http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json; charset=utf-8' \
+  --data '{"model":"mock","messages":[
+    {"role":"system","content":"Summarize the refund issue."},
+    {"role":"user","content":"I emailed a@example.com twice."},
+    {"role":"assistant","content":"Did a@example.com reply?"},
+    {"role":"user","content":"No. Ask b@example.com about ORD-4721."}
+  ]}'
+```
+
+| HTTP status | Response |
+| --- | --- |
+| `200` | `{"status":"validated"}` |
+| `400` | `{"error":{"code":"invalid_request","message":"Invalid chat request."}}` |
+| `415` | `{"error":{"code":"unsupported_media_type","message":"Content-Type must be application/json."}}` |
+
+Malformed JSON, invalid fields and extra fields return `400`. Missing or unsupported media types return `415`. Images, multimodal content, tools, and streaming options (including `stream: false`) are unsupported.
+
+## Run the tests
 
 ```sh
 python -m pytest
@@ -28,4 +51,4 @@ python -m pytest
 
 ## Current limitations
 
-The application starts with API documentation disabled and no HTTP routes. The chat completions endpoint, request validation, and provider forwarding are not implemented yet. The built-in mock is callable directly in Python and returns a fixed synthetic reply.
+The endpoint only validates requests. Detection, transformation, and provider forwarding remain disabled. The response contains no conversation text.
