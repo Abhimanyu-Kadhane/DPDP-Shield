@@ -9,10 +9,12 @@ from app.schemas import ChatRequest
 
 CHAT_URL = "/v1/chat/completions"
 JSON_HEADERS = {"Content-Type": "application/json"}
+VALIDATION_MARKER = "Validation checkpoint willow-tide."
+NESTED_FIELD_VALUE = "phase3-extra-field@example.com"
 REFUND_REQUEST = {
     "model": "mock",
     "messages": [
-        {"role": "system", "content": "Summarize the refund issue."},
+        {"role": "system", "content": f"{VALIDATION_MARKER} Summarize the refund issue."},
         {"role": "user", "content": "I emailed a@example.com twice."},
         {"role": "assistant", "content": "Did a@example.com reply?"},
         {
@@ -29,11 +31,28 @@ def client():
         yield test_client
 
 
+@pytest.fixture
+def provider(monkeypatch, caplog):
+    caplog.set_level("DEBUG")
+    spy = Mock()
+    monkeypatch.setattr(main, "mock_chat_completion", spy)
+    return spy
+
+
 def assert_invalid_request(response):
     assert response.status_code == 400
     assert response.json() == {
         "error": {"code": "invalid_request", "message": "Invalid chat request."}
     }
+
+
+def assert_validation_logs(caplog, *private_text):
+    log_text = caplog.text
+    for text in private_text:
+        assert text not in log_text
+    assert "validation error for ChatRequest" not in log_text
+    assert "Traceback (most recent call last)" not in log_text
+    assert all(record.exc_info is None and not record.exc_text for record in caplog.records)
 
 
 @pytest.mark.parametrize(
@@ -65,9 +84,7 @@ def test_accepts_empty_text_and_custom_role_order_without_a_user_message(client)
     assert response.status_code == 200
 
 
-def test_image_in_final_message_invalidates_the_entire_conversation(client, monkeypatch):
-    provider = Mock()
-    monkeypatch.setattr(main, "mock_chat_completion", provider)
+def test_image_in_final_message_invalidates_the_entire_conversation(client, provider, caplog):
     image_message = {
         "role": "user",
         "content": [
@@ -81,6 +98,7 @@ def test_image_in_final_message_invalidates_the_entire_conversation(client, monk
 
     assert_invalid_request(response)
     provider.assert_not_called()
+    assert_validation_logs(caplog, VALIDATION_MARKER, "Here is the receipt.", "receipt.png")
 
 
 @pytest.mark.parametrize(
@@ -95,31 +113,39 @@ def test_image_in_final_message_invalidates_the_entire_conversation(client, monk
         pytest.param({"model": "mock"}, id="missing-messages"),
     ],
 )
-def test_rejects_invalid_request_fields(client, payload):
+def test_rejects_invalid_request_fields(client, payload, provider, caplog):
     assert_invalid_request(client.post(CHAT_URL, json=payload))
+    provider.assert_not_called()
+    assert_validation_logs(caplog, VALIDATION_MARKER, "a@example.com", "ORD-4721")
 
 
 @pytest.mark.parametrize(
     "message",
     [
         pytest.param({"role": "tool", "content": "Refund?"}, id="invalid-role"),
-        pytest.param({"role": "assistant", "content": "Refund?", "name": "agent"}, id="extra-field"),
+        pytest.param(
+            {"role": "assistant", "content": "Refund?", "name": NESTED_FIELD_VALUE},
+            id="extra-field",
+        ),
         pytest.param({"content": "Refund?"}, id="missing-role"),
         pytest.param({"role": "system"}, id="missing-content"),
     ],
 )
-def test_rejects_invalid_fields_in_conversation_history(client, message):
+def test_rejects_invalid_fields_in_conversation_history(client, message, provider, caplog):
     messages = REFUND_REQUEST["messages"].copy()
     messages[2] = message
 
     assert_invalid_request(client.post(CHAT_URL, json=REFUND_REQUEST | {"messages": messages}))
+    provider.assert_not_called()
+    assert_validation_logs(caplog, VALIDATION_MARKER, NESTED_FIELD_VALUE, "ORD-4721")
 
 
 @pytest.mark.parametrize("content", [42, False, None, {"text": "Refund?"}, ["Refund?"]])
-def test_rejects_non_string_content(client, content):
+def test_rejects_non_string_content(client, content, provider):
     messages = [{"role": "user", "content": content}]
 
     assert_invalid_request(client.post(CHAT_URL, json=REFUND_REQUEST | {"messages": messages}))
+    provider.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -135,8 +161,9 @@ def test_rejects_non_string_content(client, content):
         pytest.param(b"null", id="top-level-null"),
     ],
 )
-def test_rejects_invalid_json_bodies(client, body):
+def test_rejects_invalid_json_bodies(client, body, provider):
     assert_invalid_request(client.post(CHAT_URL, headers=JSON_HEADERS, content=body))
+    provider.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -145,7 +172,7 @@ def test_rejects_invalid_json_bodies(client, body):
 @pytest.mark.parametrize(
     "body", [b"{", json.dumps(REFUND_REQUEST)], ids=["malformed-json", "valid-json"]
 )
-def test_rejects_unsupported_media_types(client, headers, body):
+def test_rejects_unsupported_media_types(client, headers, body, provider, caplog):
     response = client.post(CHAT_URL, headers=headers, content=body)
 
     assert response.status_code == 415
@@ -155,15 +182,20 @@ def test_rejects_unsupported_media_types(client, headers, body):
             "message": "Content-Type must be application/json.",
         }
     }
+    provider.assert_not_called()
+    assert_validation_logs(caplog, VALIDATION_MARKER, "a@example.com", "ORD-4721")
 
 
-def test_invalid_request_keeps_submitted_identifiers_out_of_responses_and_logs(client, caplog):
-    caplog.set_level("DEBUG")
-    identifier = "dpdp-task12-refund-4711@example.com"
-    messages = [{"role": "user", "content": {"text": identifier}}]
+def test_invalid_request_keeps_submitted_content_out_of_responses_and_logs(client, provider, caplog):
+    identifier = "phase3-validation-error@example.com"
+    marker = "Rejected body checkpoint silver-acorn"
+    body_text = f"{marker}: refund for {identifier}."
+    messages = [{"role": "user", "content": {"text": body_text}}]
 
     response = client.post(CHAT_URL, json=REFUND_REQUEST | {"messages": messages})
 
     assert_invalid_request(response)
+    provider.assert_not_called()
     assert identifier not in response.text
-    assert identifier not in caplog.text
+    assert marker not in response.text
+    assert_validation_logs(caplog, identifier, marker, body_text)

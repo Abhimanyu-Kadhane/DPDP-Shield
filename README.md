@@ -1,6 +1,6 @@
 # DPDP Shield
 
-DPDP Shield is a self-hosted privacy gateway project for text chat.
+DPDP Shield is a self-hosted HTTP gateway for text chat. It replaces detected email addresses, Indian mobile numbers, and PANs throughout a conversation before passing it to an in-process mock provider. It also scans the assistant reply before returning it. The local mock needs no API key, model download, or database.
 
 ## Set up on macOS
 
@@ -22,49 +22,79 @@ The server listens on `127.0.0.1:8000` with request access logging and API docum
 
 ## Send a chat request
 
-`POST /v1/chat/completions` accepts `application/json`, with or without parameters such as `charset=utf-8`. The JSON object must contain `model` set to `"mock"` and a nonempty `messages` list. Each message must contain a `role` of `system`, `user`, or `assistant` and a plain text `content` string.
+`POST /v1/chat/completions` accepts non-streaming requests with `Content-Type: application/json`, including parameters such as `charset=utf-8`. The JSON object accepts only `model` set to `"mock"` and a nonempty `messages` list. Each message accepts only `role` (`system`, `user`, or `assistant`) and a string `content`. Extra fields, including `stream: false` and `tools`, are rejected. Content arrays, images, and file uploads are unsupported.
 
 ```sh
 curl -sS http://127.0.0.1:8000/v1/chat/completions \
   -H 'Content-Type: application/json; charset=utf-8' \
   --data '{"model":"mock","messages":[
-    {"role":"system","content":"Summarize the refund issue."},
-    {"role":"user","content":"I emailed a@example.com twice."},
-    {"role":"assistant","content":"Did a@example.com reply?"},
-    {"role":"user","content":"No. Ask b@example.com about ORD-4721."}
+    {"role":"system","content":"Refund checkpoint cedar-orbit. Customer PAN is ABCDE1234F."},
+    {"role":"user","content":"I emailed phase3-owner@example.com twice."},
+    {"role":"assistant","content":"Did phase3-owner@example.com reply?"},
+    {"role":"user","content":"No. Ask phase3-backup@example.com or call 9876543210 about ORD-4721."}
   ]}'
 ```
 
-| HTTP status | Response |
-| --- | --- |
-| `200` | `{"model":"mock","choices":[{"message":{"role":"assistant","content":"The customer is waiting for a refund."}}]}` |
-| `400` | `{"error":{"code":"invalid_request","message":"Invalid chat request."}}` |
-| `415` | `{"error":{"code":"unsupported_media_type","message":"Content-Type must be application/json."}}` |
+The built-in mock always returns the same synthetic assistant text. The gateway returns HTTP `200` with this body.
 
-Malformed JSON, invalid fields and extra fields return `400`. Missing or unsupported media types return `415`. Images, multimodal content, tools, and streaming options (including `stream: false`) are unsupported.
+```json
+{"model":"mock","choices":[{"message":{"role":"assistant","content":"The customer is waiting for a refund."}}]}
+```
 
-## Standalone identifier detection
+## Inspect what the provider receives
 
-`app.detection.detect(text)` scans one string for three kinds of candidates:
+The integration test captures this exact argument for the documented request in the default `tokenize` mode.
+
+```json
+{
+  "model": "mock",
+  "messages": [
+    {"role": "system", "content": "Refund checkpoint cedar-orbit. Customer PAN is [PAN_1]."},
+    {"role": "user", "content": "I emailed [EMAIL_1] twice."},
+    {"role": "assistant", "content": "Did [EMAIL_1] reply?"},
+    {"role": "user", "content": "No. Ask [EMAIL_2] or call [MOBILE_1] about ORD-4721."}
+  ]
+}
+```
+
+```sh
+python -m pytest tests/test_round_trip.py -k transforms_all_roles_and_reuses_tokens_in_reply -v
+```
+
+In [the round-trip test](tests/test_round_trip.py), `provider.assert_called_once_with(...)` compares the entire captured payload and checks the call count. The test-local spy also injects an assistant reply with an echoed token, a repeated address, a new address, and extra metadata. The response assertion checks that the token stays intact, the repeated address reuses `[EMAIL_1]`, the new address becomes `[EMAIL_3]`, and the metadata is discarded. The live example uses the built-in fixed reply.
+
+The tests use FastAPI `TestClient` and pytest `caplog` to check in-process log records for body text, identifiers, mappings, and error details. Run the curl example against Uvicorn with `--no-access-log` to check live HTTP behavior and server output. The test-local spy verifies the provider payload.
+
+## Replacement modes
+
+Set `TRANSFORMATION_MODE` in [`app/main.py`](app/main.py) to `"tokenize"` (default) or `"mask"`, then start or restart the server. Tokenization assigns numbered labels such as `[EMAIL_1]` and reuses them for the same category and exact value within one request. Masking uses category labels such as `[EMAIL]`. Both modes use `[REDACTED]` for the full region when different categories overlap.
+
+The gateway shares one in-memory transformer across the request and reply, then discards its state. Identifiers are never automatically restored. The gateway does not store conversation history or token mappings.
+
+## Errors
+
+Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gateway-authored message.
+
+| HTTP status | Error code | Trigger | Mock calls |
+| --- | --- | --- | --- |
+| `400` | `invalid_request` | Invalid JSON, unsupported fields, or invalid message content | 0 |
+| `415` | `unsupported_media_type` | Missing or unsupported `Content-Type` | 0 |
+| `500` | `request_processing_failed` | Request scan or transformation fails | 0 |
+| `502` | `provider_failure` | Mock raises or returns an unusable assistant message | 1 |
+| `500` | `reply_processing_failed` | Reply scan or transformation fails and the reply is withheld | 1 |
+
+## Detector limits
+
+[`app.detection.detect(text)`](app/detection.py) returns candidate categories and zero-based character ranges against the original string. The start is inclusive and the end is exclusive.
 
 - `EMAIL` covers common ASCII email addresses with dotted domains and a final suffix of at least two letters, such as `support+refund@example.co.in`.
 - `MOBILE` covers ten ASCII digits starting with `6`–`9`, with optional `+91` and an optional single ASCII space or hyphen after the prefix or between the two five-digit groups.
 - `PAN` covers five ASCII letters, four ASCII digits and one ASCII letter, in any letter case.
 
-Each candidate records a category and a zero-based character range in the original Python string. The start is inclusive and the end is exclusive. The detector returns overlapping candidates and uses structural rules, so it may flag lookalikes or miss unsupported formats.
+These structural rules may match lookalikes or miss identifiers with unsupported formats. Names, addresses, and indirect clues may remain in the text. This release is limited to local text chat with the built-in mock.
 
-## Standalone conversation transformation
-
-Create one `app.transformation.Transformer` per request. `transform_messages(messages)` returns fresh `ChatMessage` objects in the original order and roles. `transform_text(text)` transforms one string using the same request-local state. Both operate in memory.
-
-The default `tokenize` mode assigns numbered labels such as `[EMAIL_1]` and reuses them for the same category and exact original value within the request. The `mask` mode uses category labels such as `[EMAIL]`. In either mode, overlaps between different categories produce one `[REDACTED]` covering the entire overlapping region.
-
-## Run the tests
+## Run the complete test suite
 
 ```sh
 python -m pytest
 ```
-
-## Current limitations
-
-The gateway uses the in-process mock provider with a fixed synthetic assistant reply.

@@ -1,15 +1,19 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import main, transformation
 
 CHAT_URL = "/v1/chat/completions"
+PROVIDER_FAILURE_MARKER = "Provider failure checkpoint amber-sparrow"
+PROVIDER_FAILURE_EMAIL = "phase3-provider-error@example.com"
+PROVIDER_FAILURE_DETAIL = f"{PROVIDER_FAILURE_MARKER}: {PROVIDER_FAILURE_EMAIL}"
 
 
 @pytest.fixture
-def gateway(monkeypatch):
+def gateway(monkeypatch, caplog):
+    caplog.set_level("DEBUG")
     provider = Mock()
     monkeypatch.setattr(main, "mock_chat_completion", provider)
     with TestClient(main.app) as client:
@@ -22,56 +26,96 @@ def post_user_message(client, content):
     )
 
 
-def test_round_trip_transforms_all_roles_and_reuses_tokens_in_reply(gateway):
+def assert_logs_exclude(caplog, *private_text):
+    log_text = caplog.text
+    for text in private_text:
+        assert text not in log_text
+    assert "Traceback (most recent call last)" not in log_text
+    assert all(record.exc_info is None and not record.exc_text for record in caplog.records)
+
+
+def assert_error_excludes(response, caplog, *private_text):
+    for text in private_text:
+        assert text not in response.text
+    assert_logs_exclude(caplog, *private_text)
+
+
+def fail_detection_on(monkeypatch, failing_text, detail):
+    detect = transformation.detect
+    completed = []
+
+    def detect_or_fail(text):
+        if text == failing_text:
+            raise RuntimeError(detail)
+        spans = detect(text)
+        completed.append(text)
+        return spans
+
+    detector = Mock(side_effect=detect_or_fail)
+    monkeypatch.setattr(transformation, "detect", detector)
+    return detector, completed
+
+
+def test_round_trip_transforms_all_roles_and_reuses_tokens_in_reply(gateway, caplog):
     client, provider = gateway
+    request_marker = "Refund checkpoint cedar-orbit."
+    reply_marker = "Reply checkpoint cobalt-kite"
+    pan = "ABCDE1234F"
+    mobile = "9876543210"
+    owner = "phase3-owner@example.com"
+    backup = "phase3-backup@example.com"
+    new_contact = "phase3-reply@example.com"
+    metadata_contact = "phase3-metadata@example.com"
+    metadata_model = "provider-private-metadata-ember"
+    reply_text = f"{reply_marker} for ORD-4721: ask [EMAIL_2], {owner}, or {new_contact}."
+    sanitized_reply = f"{reply_marker} for ORD-4721: ask [EMAIL_2], [EMAIL_1], or [EMAIL_3]."
     provider.return_value = {
         "role": "assistant",
-        "content": "For ORD-4721, ask [EMAIL_2], a@example.com, or c@example.com.",
-        "metadata": {"model": "internal", "contact": "metadata@example.com"},
+        "content": reply_text,
+        "metadata": {"model": metadata_model, "contact": metadata_contact},
     }
+    messages = [
+        {"role": "system", "content": f"{request_marker} Customer PAN is {pan}."},
+        {"role": "user", "content": f"I emailed {owner} twice."},
+        {"role": "assistant", "content": f"Did {owner} reply?"},
+        {"role": "user", "content": f"No. Ask {backup} or call {mobile} about ORD-4721."},
+    ]
+    provider_messages = [
+        {"role": "system", "content": f"{request_marker} Customer PAN is [PAN_1]."},
+        {"role": "user", "content": "I emailed [EMAIL_1] twice."},
+        {"role": "assistant", "content": "Did [EMAIL_1] reply?"},
+        {"role": "user", "content": "No. Ask [EMAIL_2] or call [MOBILE_1] about ORD-4721."},
+    ]
 
-    response = client.post(
-        CHAT_URL,
-        json={
-            "model": "mock",
-            "messages": [
-                {"role": "system", "content": "Customer PAN is ABCDE1234F."},
-                {"role": "user", "content": "I emailed a@example.com twice."},
-                {"role": "assistant", "content": "Did a@example.com reply?"},
-                {
-                    "role": "user",
-                    "content": "No. Ask b@example.com or call 9876543210 about ORD-4721.",
-                },
-            ],
-        },
-    )
+    response = client.post(CHAT_URL, json={"model": "mock", "messages": messages})
 
-    provider.assert_called_once_with(
-        {
-            "model": "mock",
-            "messages": [
-                {"role": "system", "content": "Customer PAN is [PAN_1]."},
-                {"role": "user", "content": "I emailed [EMAIL_1] twice."},
-                {"role": "assistant", "content": "Did [EMAIL_1] reply?"},
-                {
-                    "role": "user",
-                    "content": "No. Ask [EMAIL_2] or call [MOBILE_1] about ORD-4721.",
-                },
-            ],
-        }
-    )
+    provider.assert_called_once_with({"model": "mock", "messages": provider_messages})
     assert response.status_code == 200
     assert response.json() == {
         "model": "mock",
-        "choices": [
-            {
-                "message": {
-                    "role": "assistant",
-                    "content": "For ORD-4721, ask [EMAIL_2], [EMAIL_1], or [EMAIL_3].",
-                }
-            }
-        ],
+        "choices": [{"message": {"role": "assistant", "content": sanitized_reply}}],
     }
+    assert_logs_exclude(
+        caplog,
+        *(message["content"] for message in messages + provider_messages),
+        request_marker,
+        pan,
+        mobile,
+        owner,
+        backup,
+        "ORD-4721",
+        reply_marker,
+        reply_text,
+        sanitized_reply,
+        new_contact,
+        metadata_contact,
+        metadata_model,
+        "[PAN_1]",
+        "[MOBILE_1]",
+        "[EMAIL_1]",
+        "[EMAIL_2]",
+        "[EMAIL_3]",
+    )
 
 
 def test_local_mask_mode_applies_to_request_and_reply(gateway, monkeypatch):
@@ -115,23 +159,31 @@ def test_token_numbering_restarts_for_each_http_request(gateway):
 @pytest.mark.parametrize(
     "reply, error",
     [
-        pytest.param(None, RuntimeError("Provider error: a@example.com"), id="exception"),
+        pytest.param(None, RuntimeError(PROVIDER_FAILURE_DETAIL), id="exception"),
         pytest.param(None, None, id="missing-message"),
-        pytest.param({"role": "user", "content": "a@example.com"}, None, id="wrong-role"),
-        pytest.param({"role": "assistant", "content": ["a@example.com"]}, None, id="non-text"),
+        pytest.param({"role": "user", "content": PROVIDER_FAILURE_DETAIL}, None, id="wrong-role"),
         pytest.param(
-            {"role": "assistant", "content": "a@example.com\ud800"}, None, id="invalid-unicode"
+            {"role": "assistant", "content": [PROVIDER_FAILURE_DETAIL]}, None, id="non-text"
+        ),
+        pytest.param(
+            {"role": "assistant", "content": PROVIDER_FAILURE_DETAIL + "\ud800"},
+            None,
+            id="invalid-unicode",
         ),
     ],
 )
-def test_provider_failure_returns_fixed_gateway_error(gateway, reply, error):
+def test_provider_failure_returns_fixed_gateway_error(gateway, caplog, reply, error):
     client, provider = gateway
     provider.return_value = reply
     provider.side_effect = error
+    request_marker = "Request checkpoint maple-quartz"
+    request_text = f"{request_marker} for ORD-4721."
 
-    response = post_user_message(client, "Refund for ORD-4721.")
+    response = post_user_message(client, request_text)
 
-    assert provider.call_count == 1
+    provider.assert_called_once_with(
+        {"model": "mock", "messages": [{"role": "user", "content": request_text}]}
+    )
     assert response.status_code == 502
     assert response.json() == {
         "error": {
@@ -139,43 +191,109 @@ def test_provider_failure_returns_fixed_gateway_error(gateway, reply, error):
             "message": "Provider failed to return a usable reply.",
         }
     }
+    assert_error_excludes(
+        response,
+        caplog,
+        request_marker,
+        request_text,
+        PROVIDER_FAILURE_MARKER,
+        PROVIDER_FAILURE_EMAIL,
+        PROVIDER_FAILURE_DETAIL,
+    )
 
 
-@pytest.mark.parametrize(
-    "failing_text, code, message, provider_calls",
-    [
-        pytest.param(
-            "Ask a@example.com.",
-            "request_processing_failed",
-            "Could not process the chat request.",
-            0,
-            id="request",
-        ),
-        pytest.param(
-            "Ask b@example.com.",
-            "reply_processing_failed",
-            "Could not process the provider reply.",
-            1,
-            id="reply",
-        ),
-    ],
-)
-def test_transformation_failures_return_stage_specific_errors(
-    gateway, monkeypatch, failing_text, code, message, provider_calls
-):
+def test_detector_failure_in_final_message_prevents_provider_call(gateway, monkeypatch, caplog):
     client, provider = gateway
-    provider.return_value = {"role": "assistant", "content": "Ask b@example.com."}
-    transform_text = main.Transformer.transform_text
+    first_marker = "Earlier scan checkpoint amber-lark"
+    final_marker = "Final scan checkpoint birch-slate"
+    first_email = "phase3-earlier-scan@example.com"
+    final_email = "phase3-final-scan@example.com"
+    error_email = "phase3-final-error@example.com"
+    error_detail = f"Final detector raised with private detail {error_email}"
+    first = f"{first_marker}: email {first_email}."
+    second = "The refund is pending for ORD-4721."
+    final = f"{final_marker}: email {final_email}."
+    detector, completed = fail_detection_on(monkeypatch, final, error_detail)
 
-    def fail_on_selected_text(transformer, text):
-        if text == failing_text:
-            raise RuntimeError(text)
-        return transform_text(transformer, text)
+    response = client.post(
+        CHAT_URL,
+        json={
+            "model": "mock",
+            "messages": [
+                {"role": "system", "content": first},
+                {"role": "assistant", "content": second},
+                {"role": "user", "content": final},
+            ],
+        },
+    )
 
-    monkeypatch.setattr(main.Transformer, "transform_text", fail_on_selected_text)
-
-    response = post_user_message(client, "Ask a@example.com.")
-
-    assert provider.call_count == provider_calls
+    assert detector.call_args_list == [call(first), call(second), call(final)]
+    assert completed == [first, second]
+    provider.assert_not_called()
     assert response.status_code == 500
-    assert response.json() == {"error": {"code": code, "message": message}}
+    assert response.json() == {
+        "error": {
+            "code": "request_processing_failed",
+            "message": "Could not process the chat request.",
+        }
+    }
+    assert_error_excludes(
+        response,
+        caplog,
+        first,
+        second,
+        final,
+        first_marker,
+        final_marker,
+        first_email,
+        final_email,
+        error_email,
+        error_detail,
+        "[EMAIL_1]",
+    )
+
+
+def test_detector_failure_in_reply_withholds_provider_text(gateway, monkeypatch, caplog):
+    client, provider = gateway
+    request_marker = "Dispatch checkpoint indigo-dune"
+    reply_marker = "Reply scan checkpoint copper-fern"
+    request_email = "phase3-dispatch@example.com"
+    reply_email = "phase3-reply-scan@example.com"
+    error_email = "phase3-reply-error@example.com"
+    error_detail = f"Reply detector raised with private detail {error_email}"
+    request_text = f"{request_marker}: ask {request_email}."
+    reply_text = f"{reply_marker}: ask {reply_email} about ORD-4721."
+    provider.return_value = {"role": "assistant", "content": reply_text}
+    detector, completed = fail_detection_on(monkeypatch, reply_text, error_detail)
+
+    response = post_user_message(client, request_text)
+
+    assert detector.call_args_list == [call(request_text), call(reply_text)]
+    assert completed == [request_text]
+    provider.assert_called_once_with(
+        {
+            "model": "mock",
+            "messages": [{"role": "user", "content": f"{request_marker}: ask [EMAIL_1]."}],
+        }
+    )
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": {
+            "code": "reply_processing_failed",
+            "message": "Could not process the provider reply.",
+        }
+    }
+    assert_error_excludes(
+        response,
+        caplog,
+        request_text,
+        reply_text,
+        request_marker,
+        reply_marker,
+        request_email,
+        reply_email,
+        error_email,
+        error_detail,
+        "ORD-4721",
+        "[EMAIL_1]",
+    )
