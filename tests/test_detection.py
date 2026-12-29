@@ -92,3 +92,87 @@ def test_detect_keeps_overlapping_candidates_longest_first():
         Span("EMAIL", 0, 22),
         Span("PAN", 0, 10),
     ]
+
+
+@pytest.mark.parametrize(
+    "prefix, value, suffix",
+    [
+        ("🪪 Aadhaar no. (", "643826150972", "), please."),
+        ("Please enter AADHAR: ", "6438-2615-0972", "!"),
+        ("“", "6438 2615 0972", "” is my Aadhaar number."),
+        ("Cafe\u0301 update: '", "6438\u00a02615\u202f0972", "' mera Adhar hai."),
+    ],
+)
+def test_detect_aadhaar_with_local_label_and_exact_offsets(prefix, value, suffix):
+    text = prefix + value + suffix
+    spans = detect(text)
+
+    assert spans == [Span("AADHAAR", len(prefix), len(prefix) + len(value))]
+    assert text[spans[0].start : spans[0].end] == value
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Aadhaar is pending. Stock serial 6438 2615 0972.",
+        "The order reference 643826150972 is for Aadhaar verification.",
+        "Aadhaar: account number 643826150972.",
+        "Aadhaar 643826150972 is my order reference.",
+        "Aadhaar number: XXXX-XXXX-0972.",
+        "Aadhaar number: 6438261509727.",
+        "Aadhaar number: 6438 2615 0972 1845.",
+    ],
+)
+def test_aadhaar_skips_unrelated_partial_or_longer_numbers(text):
+    assert detect(text) == []
+
+
+def test_aadhaar_label_applies_to_its_field_among_other_numbers():
+    prefix = "Order 351618074236, adhaar card: ("
+    value = "6438 2615 0972"
+    text = prefix + value + "), bank account 412795080356 and stock serial 468159087621."
+
+    assert detect(text) == [Span("AADHAAR", len(prefix), len(prefix) + len(value))]
+
+
+@pytest.mark.parametrize(
+    "prefix, value, suffix",
+    [
+        ("🧾 VPA: ‘", "Rill.42_box-lid@quartzrail7", "’, thanks."),
+        ("Wallet transfer to (", "tide_47@gliderdesk", ")."),
+        ("", "reeds-12@pocketloom", " par payment bhejo."),
+        ("The collect request went to ", "bay2@mintwharf", "."),
+    ],
+)
+def test_detect_upi_with_local_payment_evidence(prefix, value, suffix):
+    text = prefix + value + suffix
+    spans = detect(text)
+
+    assert spans == [Span("UPI", len(prefix), len(prefix) + len(value))]
+    assert text[spans[0].start : spans[0].end] == value
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your payment failed. The delivery tag is dusk@platform.",
+        "Payment is paused, dusk@platform is the shift tag.",
+        "Shift tags dusk@wallet dawn@platform wallet@roster.",
+        "Sample UPI ID: tide_47@gliderdesk.",
+        "UPI: tide_47@gliderdesk is just a placeholder.",
+        "UPI: tide..47@gliderdesk.",
+        "UPI: tide_47@gliderdesk..invalid.",
+        "UPI: tide_47@gliderdesk@elsewhere.",
+        "UPI: tide_47@gliderdesk-name.",
+        "UPI: tide_47@gliderdesk/receipt.",
+    ],
+)
+def test_upi_skips_tags_examples_and_malformed_addresses(text):
+    assert detect(text) == []
+
+
+def test_payment_context_does_not_change_an_ordinary_email_to_upi():
+    value = "receipts@example.org"
+    prefix = "Payment receipt email: "
+
+    assert detect(prefix + value + ".") == [Span("EMAIL", len(prefix), len(prefix) + len(value))]

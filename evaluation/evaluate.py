@@ -221,9 +221,9 @@ def failure_examples(results: list[MessageResult]) -> str:
             elif outcome == "protected":
                 note = "The occurrence was fully removed despite the exact-span miss."
             elif category in SUPPORTED:
-                note = "A supported category was missed and the occurrence remained fully exposed."
+                note = "An original-category occurrence remained fully exposed."
             else:
-                note = "A future-category occurrence remained fully exposed."
+                note = "An occurrence outside the original three remained fully exposed."
             examples.setdefault(note, (result.id, span_summary([span]), span_summary(nearby)))
     return table(("Development ID", "Expected", "Predicted at occurrence", "Observation"),
                  [(*values, note) for note, values in examples.items()])
@@ -252,7 +252,7 @@ def render_report(results: list[MessageResult], dataset_hash: str, revision: str
         f"- Transformation mode `{MODE}`\n"
         "- Reproduce with `python -m evaluation.evaluate` from the repository root using the project environment.",
         "## Dataset\n\n" + table(
-            ("Language", "Messages", *KINDS, "Sensitive", "Zero entities", "Gold entities", "Original three", "Future five"),
+            ("Language", "Messages", *KINDS, "Sensitive", "Zero entities", "Gold entities", "Original three", "Other five"),
             [(name, len(rows), *(sum(r.kind == kind for r in rows) for kind in KINDS),
               sum(bool(r.expected) for r in rows), sum(not r.expected for r in rows),
               counts[name, "All eight"]["support"], counts[name, "Original three"]["support"],

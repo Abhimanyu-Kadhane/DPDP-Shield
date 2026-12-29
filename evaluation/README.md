@@ -1,6 +1,6 @@
 # Task 4.1A · Synthetic evaluation dataset
 
-This corpus freezes span-level ground truth for synthetic customer-support messages before detector tuning. It covers English and Romanized Hinglish across refunds, payments, deliveries, verification and account or profile support. The production detector currently emits `EMAIL`, `MOBILE` and `PAN`. The eight evaluation categories below describe the intended contents of the messages and include targets for later phases.
+This corpus freezes span-level ground truth for synthetic customer-support messages before detector tuning. It covers English and Romanized Hinglish across refunds, payments, deliveries, verification and account or profile support. The original production baseline emits `EMAIL`, `MOBILE` and `PAN`, and Task 4.2A adds `AADHAAR` and `UPI`. The eight evaluation categories describe the intended contents of the messages.
 
 All messages, names, addresses and identifier values were invented for this corpus. Mailboxes use example domains, and payment handles use fictional provider names. Numeric strings illustrate plausible formats. Their real-world assignment, validity and checksum status are unverified. The corpus is authored and balanced for coverage. Its language, category, format and clean-message frequencies do not estimate real support traffic, and its examples do not cover every valid format or privacy risk.
 

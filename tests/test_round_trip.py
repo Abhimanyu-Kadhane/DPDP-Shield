@@ -157,6 +157,40 @@ def test_token_numbering_restarts_for_each_http_request(gateway):
 
 
 @pytest.mark.parametrize(
+    "mode, aadhaar_label, upi_label, new_upi_label",
+    [
+        ("tokenize", "[AADHAAR_1]", "[UPI_1]", "[UPI_2]"),
+        ("mask", "[AADHAAR]", "[UPI]", "[UPI]"),
+    ],
+)
+def test_aadhaar_and_upi_transform_request_and_reply(
+    gateway, monkeypatch, mode, aadhaar_label, upi_label, new_upi_label,
+):
+    client, provider = gateway
+    monkeypatch.setattr(main, "TRANSFORMATION_MODE", mode)
+    aadhaar = "2735 8104 6297"
+    upi = "jute.6@cinderway"
+    provider.return_value = {
+        "role": "assistant",
+        "content": f"Aadhaar: {aadhaar}. VPA: {upi}. Pay gully@cinderway.",
+    }
+
+    response = post_user_message(client, f"Aadhaar: ({aadhaar}). Pay {upi}. VPA: {upi}.")
+
+    provider.assert_called_once_with({
+        "model": "mock",
+        "messages": [{
+            "role": "user",
+            "content": f"Aadhaar: ({aadhaar_label}). Pay {upi_label}. VPA: {upi_label}.",
+        }],
+    })
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == (
+        f"Aadhaar: {aadhaar_label}. VPA: {upi_label}. Pay {new_upi_label}."
+    )
+
+
+@pytest.mark.parametrize(
     "reply, error",
     [
         pytest.param(None, RuntimeError(PROVIDER_FAILURE_DETAIL), id="exception"),

@@ -139,6 +139,13 @@ def test_redacts_full_conflicting_overlap_without_using_token_numbers(
     assert Transformer(mode).transform_text(text) == expected
 
 
+@pytest.mark.parametrize("mode, label", [("tokenize", "[UPI_1]"), ("mask", "[UPI]")])
+def test_upi_with_pan_local_part_redacts_the_full_union(mode: Mode, label: str):
+    text = "Pay QTFPR3847K@copperrail. VPA: jade@copperrail."
+
+    assert Transformer(mode).transform_text(text) == f"Pay [REDACTED]. VPA: {label}."
+
+
 def test_transformer_retains_state_across_calls():
     transformer = Transformer()
     assert transformer.transform_text("a@example.com") == "[EMAIL_1]"

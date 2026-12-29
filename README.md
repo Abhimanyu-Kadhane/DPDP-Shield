@@ -1,6 +1,6 @@
 # DPDP Shield
 
-DPDP Shield is a self-hosted HTTP gateway for text chat. It replaces detected email addresses, Indian mobile numbers, and PANs throughout a conversation before passing it to an in-process mock provider. It also scans the assistant reply before returning it. The local mock needs no API key, model download, or database.
+DPDP Shield is a self-hosted HTTP gateway for text chat. It replaces detected email addresses, Indian mobile numbers, PANs, Aadhaar numbers, and UPI payment addresses before passing a conversation to an in-process mock provider. It also scans the assistant reply before returning it. The local mock needs no API key, model download, or database.
 
 ## Set up on macOS
 
@@ -90,8 +90,10 @@ Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gat
 - `EMAIL` covers common ASCII email addresses with dotted domains and a final suffix of at least two letters, such as `support+refund@example.co.in`.
 - `MOBILE` covers ten ASCII digits starting with `6`–`9`, with optional `+91` and an optional single ASCII space or hyphen after the prefix or between the two five-digit groups.
 - `PAN` covers five ASCII letters, four ASCII digits and one ASCII letter, in any letter case.
+- `AADHAAR` looks for 12 ASCII digits starting with `2`–`9`, either contiguous or in three four-digit groups. Grouping accepts horizontal spaces and ASCII, Unicode, or non-breaking hyphens. A spelling such as `Aadhaar`, `Aadhar` or `Adhar` must be linked to the number by nearby field wording. Competing order, account and serial cues, and neighboring digit or mask groups, suppress the match. The rule does not check a checksum or verify identity.
+- `UPI` looks for an ASCII alphanumeric alias with optional internal dots, underscores or hyphens, followed by `@` and a single alphanumeric handle starting with a letter. The rule looks for nearby payment evidence such as `UPI`, `VPA`, `pay`, `wallet` or `collect request`. Dotted domains and explicit tags, placeholders and sample labels are excluded by this rule. The rule does not check whether a handle is registered.
 
-These structural rules may match lookalikes or miss identifiers with unsupported formats. Names, addresses, and indirect clues may remain in the text. This release is limited to local text chat with the built-in mock.
+The new context rules look up to 64 characters on either side of a candidate and allow only short English or Hinglish links to a cue. They generally stop at a sentence or field break. Unlabeled confirmation fields, cues in a prior sentence, novel phrasing and unsupported identifier formats may be missed. Lookalikes can still match, and names, addresses, bank account numbers and indirect clues may remain in the text. This release is limited to local text chat with the built-in mock.
 
 ## Run the complete test suite
 
