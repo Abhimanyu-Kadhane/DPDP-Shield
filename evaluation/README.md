@@ -96,14 +96,14 @@ Raw spans are scored using occurrence counts for each message. The gateway measu
 
 ### Reproduce the original rules after production changes
 
-Use a separate checkout of `de4986e` with the current evaluation tools and the pinned development JSONL. From the current repository root, with dependencies installed in `.venv`, run the following.
+Use a separate checkout of `de4986e` with the pre-hybrid evaluation tools and the pinned development JSONL. From the current repository root, with dependencies installed in `.venv`, run the following.
 
 ```sh
 runner="$PWD/.venv/bin/python"
 original=$(mktemp -d)
 git worktree add --detach "$original" de4986e
 mkdir -p "$original/evaluation/data"
-cp evaluation/evaluate.py evaluation/scoring.py evaluation/build_dataset.py evaluation/validate_dataset.py "$original/evaluation/"
+git archive 1ace922 evaluation/evaluate.py evaluation/scoring.py evaluation/build_dataset.py evaluation/validate_dataset.py | tar -x -C "$original"
 cp evaluation/data/development.jsonl "$original/evaluation/data/"
 (cd "$original" && "$runner" -m evaluation.evaluate)
 ```
@@ -144,3 +144,14 @@ evaluation/.venv/bin/python -m evaluation.evaluate_ner
 Use `--output /tmp/dpdp-ner-results.md` to write a fresh copy of the measurements. The [experiment report](results/ner-experiment.md) includes the reviewed failure examples and recommendation. The command verifies the pinned development hash and runs one local CPU pass with the tokenizer and `ner`, which has its own Tok2Vec encoder. Each pass scores PERSON and both address proxies from the same original-text predictions. Source coverage measures overlap with annotated intervals, and the experiment makes no gateway or provider calls.
 
 The focused offset, scoring and coverage tests run in the regular project environment with `python -m pytest -q evaluation/test_evaluate_ner.py`. They use synthetic spans and require no model download.
+
+## Task 4.3B · Hybrid development comparison
+
+Use the same optional environment as the standalone experiment, with the standard gateway dependencies installed alongside spaCy. The comparison launches sequential, fresh `rules` and `hybrid` processes using that single interpreter. It checks the frozen development hash in each process and captures the real in-process mock payloads. [Hybrid comparison report](results/hybrid-comparison.md)
+
+```sh
+evaluation/.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt -r evaluation/requirements-ner.txt
+evaluation/.venv/bin/python -m evaluation.compare_hybrid
+```
+
+Add `--output /tmp/dpdp-hybrid-comparison.md` to save a new set of measurements. Each mode warms up on three synthetic requests and times the same 240 TestClient requests. Direct detection and coverage replay run outside the measured requests using the exact detector initialized by the gateway. The report separates model startup and process memory from the warm timing. Both language groups use the configured mode throughout inference, and the comparison groups them after the predictions have been produced. The saved report adds an interpretation of the results and keeps `rules` as the default recommendation.

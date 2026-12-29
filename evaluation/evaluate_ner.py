@@ -15,14 +15,12 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
+from app.person import EXCLUDE, MODEL
 from evaluation.build_dataset import LANGUAGES, ROOT
 from evaluation.scoring import EvaluationError, SpanCounts, SpanKey, exact_totals, rate, span_summary, table
 from evaluation.validate_dataset import FROZEN_SHA256
 
-MODEL = "en_core_web_sm"
 MODEL_RELEASE = "https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0"
-# This package's NER component has its own Tok2Vec model.
-EXCLUDE = ("tok2vec", "tagger", "parser", "senter", "attribute_ruler", "lemmatizer")
 WARMUP = (
     "Please leave the parcel for Alex Morgan at the front desk.",
     "Order kal tak Tara Verma ko dena.",

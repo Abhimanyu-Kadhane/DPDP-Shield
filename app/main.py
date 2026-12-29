@@ -1,15 +1,50 @@
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Literal
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from app import transformation
+from app.detection import Span, span_sort_key
+from app.person import load_person_recognizer
 from app.provider import mock_chat_completion
 from app.schemas import ChatRequest
-from app.transformation import Mode, Transformer
 
 MODEL = "mock"
-TRANSFORMATION_MODE: Mode = "tokenize"
+TRANSFORMATION_MODE: transformation.Mode = "tokenize"
+DETECTION_MODE_ENV = "DPDP_DETECTION_MODE"
+DetectionMode = Literal["rules", "hybrid"]
 
-app = FastAPI(title="DPDP Shield", openapi_url=None)
+
+def get_detection_mode() -> DetectionMode:
+    mode = os.getenv(DETECTION_MODE_ENV, "rules")
+    if mode == "rules" or mode == "hybrid":
+        return mode
+    raise RuntimeError(f"{DETECTION_MODE_ENV} must be 'rules' or 'hybrid'.")
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    recognizer = load_person_recognizer() if get_detection_mode() == "hybrid" else None
+
+    def configured_detector(text: str) -> list[Span]:
+        candidates = transformation.detect(text)
+        if recognizer is not None:
+            candidates.extend(recognizer(text))
+            candidates.sort(key=span_sort_key)
+        return candidates
+
+    application.state.detector = configured_detector
+    try:
+        yield
+    finally:
+        del application.state.detector
+
+
+app = FastAPI(title="DPDP Shield", openapi_url=None, lifespan=lifespan)
 
 
 def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -35,7 +70,7 @@ async def chat_completion(request: Request) -> JSONResponse:
         return _error_response(400, "invalid_request", "Invalid chat request.")
 
     try:
-        transformer = Transformer(TRANSFORMATION_MODE)
+        transformer = transformation.Transformer(TRANSFORMATION_MODE, request.app.state.detector)
         messages = transformer.transform_messages(chat_request.messages)
         provider_request = {
             "model": MODEL,

@@ -8,6 +8,7 @@ import subprocess
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from time import perf_counter
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
@@ -21,6 +22,7 @@ from evaluation.validate_dataset import FROZEN_SHA256
 ORIGINAL_REVISION = "de4986e"
 MODEL = "mock"
 MODE = "tokenize"
+CHAT_URL = "/v1/chat/completions"
 SUPPORTED = ("EMAIL", "MOBILE", "PAN")
 DETERMINISTIC = (*SUPPORTED, "AADHAAR", "UPI", "BANK_ACCOUNT")
 DEVELOPMENT = ROOT / "data" / "development.jsonl"
@@ -37,6 +39,7 @@ class MessageResult:
     status: int | None = None
     exposure: list[tuple[SpanKey, str]] | None = None
     errors: list[str] = field(default_factory=list)
+    request_seconds: float | None = None
 
 
 def detector_totals(results: list[MessageResult], categories: tuple[str, ...]) -> Counter:
@@ -57,8 +60,8 @@ def clean_counts(results: list[MessageResult], kind: str | None = None) -> tuple
 class TracingTransformer(transformation.Transformer):
     """Record the production transformer’s actual replacement operations during a replay."""
 
-    def __init__(self) -> None:
-        super().__init__(MODE)
+    def __init__(self, detector: detection.Detector | None = None) -> None:
+        super().__init__(MODE, detector)
         self.edits: list[tuple[int, int, str]] = []
 
     def _replacement(self, text: str, region: transformation._ResolvedRegion) -> str:
@@ -67,8 +70,10 @@ class TracingTransformer(transformation.Transformer):
         return replacement
 
 
-def verified_coverage(text: str, forwarded: list[str]) -> list[tuple[int, int]]:
-    replay = TracingTransformer()
+def verified_coverage(
+    text: str, forwarded: list[str], detector: detection.Detector | None = None,
+) -> list[tuple[int, int]]:
+    replay = TracingTransformer(detector)
     replayed_text = replay.transform_text(text)
     parts = []
     cursor = 0
@@ -109,7 +114,11 @@ def provider_content(args: tuple, kwargs: dict) -> str:
     return message["content"]
 
 
-def evaluate(records: list[dict]) -> list[MessageResult]:
+def request_payload(text: str) -> dict:
+    return {"model": MODEL, "messages": [{"role": "user", "content": text}]}
+
+
+def evaluate(records: list[dict], *, warmup: tuple[str, ...] = ()) -> list[MessageResult]:
     if main.TRANSFORMATION_MODE != MODE:
         raise EvaluationError(f"Expected gateway transformation mode {MODE}")
     results = []
@@ -118,31 +127,40 @@ def evaluate(records: list[dict]) -> list[MessageResult]:
         patch.object(main, "mock_chat_completion", provider),
         TestClient(main.app, raise_server_exceptions=False) as client,
     ):
+        detector = main.app.state.detector
+        for text in warmup:
+            provider.reset_mock()
+            response = client.post(CHAT_URL, json=request_payload(text))
+            if response.status_code != 200 or provider.call_count != 1:
+                raise EvaluationError("Gateway warm-up must return HTTP 200 and call the provider once")
+            provider_content(provider.call_args.args, provider.call_args.kwargs)
+
         for record in records:
             text = record["text"]
-            try:
-                predictions = Counter((span.category, span.start, span.end) for span in detection.detect(text))
-            except Exception as error:
-                raise EvaluationError(f"{record['id']}: detector failed ({type(error).__name__})") from None
             result = MessageResult(
                 record["id"], record["language"], record["kind"],
                 Counter((entity["category"], entity["start"], entity["end"]) for entity in record["entities"]),
-                predictions,
+                Counter(),
             )
-            if any(category not in CATEGORIES or not 0 <= start < end <= len(text)
-                   for category, start, end in result.predicted):
-                raise EvaluationError(f"{result.id}: detector returned an invalid span")
-
             provider.reset_mock()
+            payload = request_payload(text)
             try:
-                response = client.post("/v1/chat/completions", json={
-                    "model": MODEL, "messages": [{"role": "user", "content": text}],
-                })
+                start_time = perf_counter()
+                response = client.post(CHAT_URL, json=payload)
+                result.request_seconds = perf_counter() - start_time
                 result.status = response.status_code
                 if result.status != 200:
                     result.errors.append(f"HTTP {result.status}")
             except Exception as error:
                 result.errors.append(f"TestClient failed ({type(error).__name__})")
+
+            try:
+                result.predicted = Counter((span.category, span.start, span.end) for span in detector(text))
+            except Exception as error:
+                raise EvaluationError(f"{result.id}: detector failed ({type(error).__name__})") from None
+            if any(category not in CATEGORIES or not 0 <= start < end <= len(text)
+                   for category, start, end in result.predicted):
+                raise EvaluationError(f"{result.id}: detector returned an invalid span")
 
             result.calls = provider.call_count
             if result.calls != 1:
@@ -150,7 +168,7 @@ def evaluate(records: list[dict]) -> list[MessageResult]:
             if result.calls:
                 try:
                     captured = [provider_content(call.args, call.kwargs) for call in provider.call_args_list]
-                    removed = verified_coverage(text, captured)
+                    removed = verified_coverage(text, captured, detector)
                     result.exposure = [(span, exposure_for(span, removed)) for span in result.expected.elements()]
                 except EvaluationError as error:
                     result.errors.append(str(error))
@@ -182,7 +200,7 @@ def failure_examples(results: list[MessageResult]) -> str:
             category = next(iter(result.predicted))[0]
             examples.setdefault(("false positive", category), (
                 result.id, "None", span_summary(result.predicted.elements()),
-                "Zero-entity message flagged by a structural rule.",
+                "Zero-entity message received an unmatched candidate.",
             ))
         misses = result.expected - result.predicted
         for span, outcome in result.exposure or ():
@@ -204,13 +222,18 @@ def failure_examples(results: list[MessageResult]) -> str:
                  examples.values())
 
 
-def overlap_section(results: list[MessageResult]) -> str:
+def overlap_rows(results: list[MessageResult]) -> list[tuple[str, str, str]]:
     overlaps = []
     for result in results:
-        candidates = [detection.Span(*span) for span in sorted(result.predicted, key=lambda span: span[1])]
+        candidates = sorted((detection.Span(*span) for span in result.predicted), key=detection.span_sort_key)
         for region in transformation._resolve_overlaps(candidates):
             if len(region.categories) > 1:
                 overlaps.append((result.id, f"[{region.start}:{region.end}]", ", ".join(sorted(region.categories))))
+    return overlaps
+
+
+def overlap_section(results: list[MessageResult]) -> str:
+    overlaps = overlap_rows(results)
     messages = len({record_id for record_id, _, _ in overlaps})
     summary = f"## Mixed-category overlaps\n\n{len(overlaps)} union regions across {messages} development messages."
     if overlaps:
@@ -239,6 +262,7 @@ def render_report(results: list[MessageResult], dataset_hash: str, revision: str
         f"- `app/detection.py` SHA-256 `{detector_hash}`\n"
         f"- Development JSONL SHA-256 `{dataset_hash}`\n"
         f"- Python `{platform.python_version()}`\n"
+        f"- Detection mode `{main.get_detection_mode()}`\n"
         f"- Transformation mode `{MODE}`\n"
         "- Reproduce with `python -m evaluation.evaluate` from the repository root using the project environment.",
         "## Dataset\n\n" + table(
@@ -336,6 +360,15 @@ def leakage_sections(results: list[MessageResult], groups) -> list[str]:
     ), table(("Language", "Forwarded sensitive messages", "Leaking messages", "Message leakage rate"), message_rows)]
 
 
+def load_development() -> tuple[list[dict], str]:
+    data = DEVELOPMENT.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != FROZEN_SHA256["development"]:
+        raise EvaluationError("Development dataset SHA-256 differs from the frozen hash")
+    records = [json.loads(line) for line in data.decode("utf-8").removesuffix("\n").split("\n")]
+    return records, digest
+
+
 def cli() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="Write a new Markdown report instead of printing it")
@@ -343,11 +376,7 @@ def cli() -> None:
     try:
         if args.output and (args.output.suffix != ".md" or args.output.exists()):
             raise EvaluationError("Report output must be a new .md file")
-        data = DEVELOPMENT.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != FROZEN_SHA256["development"]:
-            raise EvaluationError("Development dataset SHA-256 differs from the frozen hash")
-        records = [json.loads(line) for line in data.decode("utf-8").removesuffix("\n").split("\n")]
+        records, digest = load_development()
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT.parent, text=True).strip()
         detector_hash = hashlib.sha256(Path(detection.__file__).read_bytes()).hexdigest()
         results = evaluate(records)
@@ -361,7 +390,7 @@ def cli() -> None:
                 output.write(report)
         else:
             print(report, end="")
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Evaluation failed: {error}\n")
 
 

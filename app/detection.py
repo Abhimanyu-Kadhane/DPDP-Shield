@@ -1,10 +1,11 @@
 """Detect identifier candidates in one string with structural and local context rules."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-Category = Literal["EMAIL", "MOBILE", "PAN", "AADHAAR", "UPI", "BANK_ACCOUNT"]
+Category = Literal["EMAIL", "MOBILE", "PAN", "AADHAAR", "UPI", "BANK_ACCOUNT", "PERSON"]
 
 
 @dataclass(frozen=True)
@@ -12,6 +13,13 @@ class Span:
     category: Category
     start: int
     end: int
+
+
+Detector = Callable[[str], list[Span]]
+
+
+def span_sort_key(span: Span) -> tuple[int, int, Category]:
+    return span.start, -(span.end - span.start), span.category
 
 
 _EMAIL = re.compile(
@@ -203,5 +211,5 @@ def detect(text: str) -> list[Span]:
         if _has_bank_account_context(left, right):
             spans.append(Span("BANK_ACCOUNT", start, end))
 
-    spans.sort(key=lambda span: (span.start, -(span.end - span.start), span.category))
+    spans.sort(key=span_sort_key)
     return spans

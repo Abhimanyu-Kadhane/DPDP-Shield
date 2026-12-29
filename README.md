@@ -20,6 +20,18 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 
 The server listens on `127.0.0.1:8000` with request access logging and API documentation disabled.
 
+### Detection mode
+
+`DPDP_DETECTION_MODE=rules` is the default and needs only the standard project environment. For experimental hybrid `PERSON` detection, install the gateway and pinned CPU model in the same separate Python environment, then start with `DPDP_DETECTION_MODE=hybrid`.
+
+```sh
+python3.12 -m venv evaluation/.venv
+evaluation/.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt -r evaluation/requirements-ner.txt
+DPDP_DETECTION_MODE=hybrid evaluation/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Hybrid is intended for English-oriented local experiments. It scans every message and reply with the same detector, with no automatic language routing or address recognition. Development results show many false positives in Hinglish. The model initializes once per process at startup. An invalid mode or missing or unusable model stops startup. Request inference failures prevent forwarding, and reply inference failures withhold the reply. CPU inference runs synchronously on the gateway event loop, so other work on that loop can wait during a scan. See the [development comparison](evaluation/results/hybrid-comparison.md) for measured tradeoffs.
+
 ## Send a chat request
 
 `POST /v1/chat/completions` accepts non-streaming requests with `Content-Type: application/json`, including parameters such as `charset=utf-8`. The JSON object accepts only `model` set to `"mock"` and a nonempty `messages` list. Each message accepts only `role` (`system`, `user`, or `assistant`) and a string `content`. Extra fields, including `stream: false` and `tools`, are rejected. Content arrays, images, and file uploads are unsupported.

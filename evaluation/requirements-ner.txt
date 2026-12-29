@@ -1,3 +1,3 @@
-# Optional CPU-only dependencies for the standalone Task 4.3A experiment.
+# Optional CPU-only dependencies for standalone NER and hybrid detection.
 spacy==3.8.18
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from app.detection import Category, Span, detect
+from app.detection import Category, Detector, Span, detect
 from app.schemas import ChatMessage
 
 Mode = Literal["mask", "tokenize"]
@@ -44,16 +44,18 @@ def _resolve_overlaps(spans: list[Span]) -> list[_ResolvedRegion]:
 class Transformer:
     """Transform text using replacement state scoped to one request."""
 
-    def __init__(self, mode: Mode = "tokenize") -> None:
+    def __init__(self, mode: Mode = "tokenize", detector: Detector | None = None) -> None:
         if mode not in ("mask", "tokenize"):
             raise ValueError("mode must be 'mask' or 'tokenize'")
         self._mode = mode
+        self._detector = detector
         self._tokens: dict[tuple[Category, str], str] = {}
         self._counts: dict[Category, int] = {}
 
     def transform_text(self, text: str) -> str:
         """Replace detected regions while preserving the surrounding text."""
-        regions = _resolve_overlaps(detect(text))
+        detector = self._detector if self._detector is not None else detect
+        regions = _resolve_overlaps(detector(text))
         if not regions:
             return text
 

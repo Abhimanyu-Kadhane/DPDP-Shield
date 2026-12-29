@@ -2,7 +2,8 @@ from collections import Counter
 
 import pytest
 
-from app import transformation
+from app import main, transformation
+from app.detection import Span
 from app.provider import mock_chat_completion
 from evaluation.evaluate import (
     EvaluationError,
@@ -87,3 +88,20 @@ def test_reply_failure_retains_verified_outbound_exposure(monkeypatch):
     }])
     assert (results[0].status, results[0].calls, results[0].errors) == (500, 1, ["HTTP 500"])
     assert exposure_totals(results, ("EMAIL",)) == Counter(forwarded=1, protected=1)
+
+
+def test_hybrid_evaluation_uses_configured_detector_for_predictions_and_replay(monkeypatch):
+    monkeypatch.setenv(main.DETECTION_MODE_ENV, "hybrid")
+    monkeypatch.setattr(main, "load_person_recognizer", lambda: lambda text: (
+        [Span("PERSON", 0, 4)] if text == "Zoya" else []
+    ))
+    results = evaluate([{
+        "id": "example", "language": "hinglish", "kind": "single", "text": "Zoya",
+        "entities": [{"category": "PERSON", "start": 0, "end": 4}],
+    }], warmup=("Warm-up request.",))
+
+    result, = results
+    assert (result.calls, result.status, result.errors) == (1, 200, [])
+    assert result.predicted == Counter({("PERSON", 0, 4): 1})
+    assert result.exposure == [(("PERSON", 0, 4), "protected")]
+    assert result.request_seconds is not None and result.request_seconds > 0
