@@ -8,7 +8,7 @@ from app.detection import Span
 
 
 @pytest.mark.parametrize("setting", [None, "{}"], ids=["unset", "empty-object"])
-def test_policy_can_have_no_overrides(monkeypatch, setting):
+def test_policy_can_have_no_overrides(monkeypatch, consent_db, setting):
     if setting is None:
         monkeypatch.delenv(main.CATEGORY_POLICY_ENV, raising=False)
     else:
@@ -35,7 +35,7 @@ def test_policy_can_have_no_overrides(monkeypatch, setting):
         pytest.param('{"PERSON":"mask"}', id="person-in-rules"),
     ],
 )
-def test_invalid_policy_prevents_startup_without_disclosing_setting(monkeypatch, caplog, setting):
+def test_invalid_policy_prevents_startup_without_disclosing_setting(monkeypatch, consent_db, caplog, setting):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "rules")
     monkeypatch.setenv(main.CATEGORY_POLICY_ENV, setting)
 
@@ -50,7 +50,7 @@ def test_invalid_policy_prevents_startup_without_disclosing_setting(monkeypatch,
     assert "private-setting@example.com" not in str(error.value) + caplog.text
 
 
-def test_hybrid_applies_read_only_person_policy_loaded_at_startup(monkeypatch):
+def test_hybrid_applies_read_only_person_policy_loaded_at_startup(monkeypatch, granted_client):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "hybrid")
     monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"PERSON":"mask"}')
     prefix, name = "Ask ", "Nila Shah"
@@ -60,7 +60,7 @@ def test_hybrid_applies_read_only_person_policy_loaded_at_startup(monkeypatch):
     monkeypatch.setattr(main, "load_person_recognizer", loader)
     monkeypatch.setattr(main, "mock_chat_completion", provider)
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         assert main.app.state.category_policy == {"PERSON": "mask"}
         with pytest.raises(TypeError):
             main.app.state.category_policy["PERSON"] = "block"

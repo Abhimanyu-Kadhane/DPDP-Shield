@@ -6,8 +6,9 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
-from app import transformation
+from app import consent, transformation
 from app.detection import Span, span_sort_key
 from app.person import load_person_recognizer
 from app.policy import CATEGORY_POLICY_ENV, PolicyBlocked, parse_category_policy
@@ -33,6 +34,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     category_policy = parse_category_policy(os.getenv(CATEGORY_POLICY_ENV), hybrid=hybrid)
     recognizer = load_person_recognizer() if hybrid else None
 
+    try:
+        consent_db = consent.database_path()
+        await run_in_threadpool(consent.initialize_database, consent_db)
+    except Exception:
+        raise RuntimeError("Could not initialize consent storage.") from None
+
     def configured_detector(text: str) -> list[Span]:
         candidates = transformation.detect(text)
         if recognizer is not None:
@@ -42,11 +49,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
     application.state.detector = configured_detector
     application.state.category_policy = category_policy
+    application.state.consent_db = consent_db
     try:
         yield
     finally:
         del application.state.detector
         del application.state.category_policy
+        del application.state.consent_db
 
 
 app = FastAPI(title="DPDP Shield", openapi_url=None, lifespan=lifespan)
@@ -73,6 +82,24 @@ async def chat_completion(request: Request) -> JSONResponse:
         chat_request = ChatRequest.model_validate_json(body)
     except ValidationError:
         return _error_response(400, "invalid_request", "Invalid chat request.")
+
+    headers = request.headers.items()
+    subjects = [value for name, value in headers if name.lower() == "x-dpdp-subject-id"]
+    purposes = [value for name, value in headers if name.lower() == "x-dpdp-purpose"]
+    if (
+        len(subjects) != 1 or len(purposes) != 1
+        or not consent.valid_context(subjects[0], purposes[0])
+    ):
+        return _error_response(400, "invalid_consent_context", "Invalid consent context.")
+
+    try:
+        decision = await run_in_threadpool(
+            consent.lookup_decision, request.app.state.consent_db, subjects[0], purposes[0]
+        )
+    except Exception:
+        return _error_response(503, "consent_unavailable", "Could not verify consent.")
+    if decision != "granted":
+        return _error_response(403, "consent_denied", "Consent is required for this purpose.")
 
     try:
         transformer = transformation.Transformer(

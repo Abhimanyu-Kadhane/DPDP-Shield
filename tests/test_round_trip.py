@@ -1,7 +1,6 @@
 from unittest.mock import Mock, call
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import main, transformation
 
@@ -20,8 +19,8 @@ def provider(monkeypatch, caplog):
 
 
 @pytest.fixture
-def gateway(provider):
-    with TestClient(main.app) as client:
+def gateway(provider, granted_client):
+    with granted_client as client:
         yield client, provider
 
 
@@ -146,7 +145,9 @@ def test_local_mask_mode_applies_to_request_and_reply(gateway, monkeypatch):
 
 
 @pytest.mark.parametrize("mode, pan_label", [("mask", "[PAN]"), ("tokenize", "[PAN_1]")])
-def test_category_actions_override_global_mode_and_reuse_tokens(monkeypatch, provider, mode, pan_label):
+def test_category_actions_override_global_mode_and_reuse_tokens(
+    monkeypatch, provider, granted_client, mode, pan_label,
+):
     monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","MOBILE":"tokenize"}')
     monkeypatch.setattr(main, "TRANSFORMATION_MODE", mode)
     provider.return_value = {
@@ -158,7 +159,7 @@ def test_category_actions_override_global_mode_and_reuse_tokens(monkeypatch, pro
         {"role": "assistant", "content": "Did 9876543210 respond?"},
     ]
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         response = client.post(CHAT_URL, json={"model": "mock", "messages": messages})
 
     provider.assert_called_once_with({
@@ -179,7 +180,7 @@ def test_category_actions_override_global_mode_and_reuse_tokens(monkeypatch, pro
 
 
 @pytest.mark.parametrize("blocked_index", [0, 1, 2], ids=["system", "assistant", "final-user"])
-def test_blocked_message_prevents_provider_call(monkeypatch, provider, caplog, blocked_index):
+def test_blocked_message_prevents_provider_call(monkeypatch, provider, granted_client, caplog, blocked_index):
     monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","PAN":"block"}')
     detector = Mock(wraps=transformation.detect)
     monkeypatch.setattr(transformation, "detect", detector)
@@ -195,7 +196,7 @@ def test_blocked_message_prevents_provider_call(monkeypatch, provider, caplog, b
     messages[blocked_index]["content"] += f" {blocked_marker}: PAN {pan}."
     attempted_override = '{"PAN":"mask"}'
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         response = client.post(
             CHAT_URL,
             json={"model": "mock", "messages": messages},
@@ -215,7 +216,7 @@ def test_blocked_message_prevents_provider_call(monkeypatch, provider, caplog, b
     )
 
 
-def test_blocked_provider_reply_withholds_text_and_metadata(monkeypatch, provider, caplog):
+def test_blocked_provider_reply_withholds_text_and_metadata(monkeypatch, provider, granted_client, caplog):
     monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","PAN":"block"}')
     request_marker = "Request checkpoint indigo-dune"
     reply_marker = "Reply checkpoint copper-fern"
@@ -226,7 +227,7 @@ def test_blocked_provider_reply_withholds_text_and_metadata(monkeypatch, provide
     reply_text = f"{reply_marker}: PAN {pan}."
     provider.return_value = {"role": "assistant", "content": reply_text, "metadata": metadata}
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         response = post_user_message(client, request_text)
 
     provider.assert_called_once_with({

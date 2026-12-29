@@ -25,14 +25,14 @@ def entity(label, start, end, text):
     return SimpleNamespace(label_=label, start_char=start, end_char=end, text=text)
 
 
-def test_default_rules_never_load_optional_recognizer(monkeypatch):
+def test_default_rules_never_load_optional_recognizer(monkeypatch, granted_client):
     monkeypatch.delenv(main.DETECTION_MODE_ENV, raising=False)
     loader = Mock(side_effect=AssertionError("Rules mode tried to load a model"))
     provider = Mock(wraps=main.mock_chat_completion)
     monkeypatch.setattr(main, "load_person_recognizer", loader)
     monkeypatch.setattr(main, "mock_chat_completion", provider)
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         response = client.post(CHAT_URL, json=payload(message("user", "Email a@example.com.")))
 
     assert response.status_code == 200
@@ -40,7 +40,7 @@ def test_default_rules_never_load_optional_recognizer(monkeypatch):
     loader.assert_not_called()
 
 
-def test_invalid_mode_fails_startup_without_echoing_value(monkeypatch):
+def test_invalid_mode_fails_startup_without_echoing_value(monkeypatch, consent_db):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "invalid-synthetic-setting")
     with pytest.raises(RuntimeError, match="DPDP_DETECTION_MODE must be") as error:
         with TestClient(main.app):
@@ -49,7 +49,7 @@ def test_invalid_mode_fails_startup_without_echoing_value(monkeypatch):
 
 
 @pytest.mark.parametrize("missing", ["spacy", "model"])
-def test_hybrid_startup_fails_safely_for_missing_dependency(monkeypatch, caplog, missing):
+def test_hybrid_startup_fails_safely_for_missing_dependency(monkeypatch, consent_db, caplog, missing):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "hybrid")
     detail = "Synthetic unavailable model detail a@example.com"
     fake_spacy = SimpleNamespace(
@@ -87,7 +87,7 @@ def test_person_adapter_checks_unicode_offsets_and_ignores_other_labels():
 
 
 @pytest.mark.parametrize("mode", ["tokenize", "mask"])
-def test_hybrid_shares_model_and_scans_all_roles_with_request_local_tokens(monkeypatch, mode):
+def test_hybrid_shares_model_and_scans_all_roles_with_request_local_tokens(monkeypatch, granted_client, mode):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "hybrid")
     monkeypatch.setattr(main, "TRANSFORMATION_MODE", mode)
 
@@ -105,7 +105,7 @@ def test_hybrid_shares_model_and_scans_all_roles_with_request_local_tokens(monke
         "[PERSON]", "[PERSON]", "[EMAIL]",
     )
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         raw = "Email a@example.com or ask Nila abc@example.com."
         spans = main.app.state.detector(raw)
         assert [span.category for span in spans] == ["EMAIL", "PERSON", "EMAIL"]
@@ -130,7 +130,7 @@ def test_hybrid_shares_model_and_scans_all_roles_with_request_local_tokens(monke
 
 
 @pytest.mark.parametrize("failure", ["request", "reply"])
-def test_hybrid_inference_failure_hides_private_details(monkeypatch, caplog, failure):
+def test_hybrid_inference_failure_hides_private_details(monkeypatch, granted_client, caplog, failure):
     monkeypatch.setenv(main.DETECTION_MODE_ENV, "hybrid")
     original = "Customer note zephyr a@example.com."
     reply = "Provider note saffron b@example.com."
@@ -145,7 +145,7 @@ def test_hybrid_inference_failure_hides_private_details(monkeypatch, caplog, fai
     provider = Mock(return_value=message("assistant", reply))
     monkeypatch.setattr(main, "mock_chat_completion", provider)
 
-    with TestClient(main.app) as client:
+    with granted_client as client:
         response = client.post(CHAT_URL, json=payload(message("system", "Support."), message("user", original)))
 
     assert response.status_code == 500

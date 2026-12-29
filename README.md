@@ -1,6 +1,6 @@
 # DPDP Shield
 
-DPDP Shield is a self-hosted HTTP gateway for text chat. It replaces detected email addresses, Indian mobile numbers, PANs, Aadhaar numbers, UPI payment addresses, and bank account numbers before passing a conversation to an in-process mock provider. It also scans the assistant reply before returning it. The local mock needs no API key, model download, or database.
+DPDP Shield is a self-hosted HTTP gateway for text chat. It checks local consent for the requested purpose, then replaces detected email addresses, Indian mobile numbers, PANs, Aadhaar numbers, UPI payment addresses, and bank account numbers before passing a conversation to an in-process mock provider. It also scans the assistant reply before returning it. The default local setup needs no API key or model download.
 
 ## Set up on macOS
 
@@ -19,6 +19,30 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 The server listens on `127.0.0.1:8000` with request access logging and API documentation disabled.
+
+### Local purpose and consent
+
+Every chat request requires exactly one `X-DPDP-Subject-ID` header and one `X-DPDP-Purpose` header. The subject must match `demo_[0-9]{3}` using ASCII digits. The supported purposes are `support_summary` and `feedback_analysis`. Each exact subject and purpose pair requires its own explicit grant. Consent context stays in the headers and is excluded from both the chat JSON schema and the provider payload.
+
+The gateway initializes `data/consent.sqlite3` under the project root at startup. To use another on-disk file, set `DPDP_CONSENT_DB_PATH` to the same path for the server and CLI. Relative overrides resolve from each process’s working directory. An empty setting or SQLite URI is rejected. Unusable storage stops startup.
+
+From the project root, grant permission for the request below. The CLI can create the database before the server starts.
+
+```sh
+python -m app.consent grant demo_001 support_summary
+```
+
+To withdraw that permission, run the following command. Running `grant` again replaces the withdrawn decision.
+
+```sh
+python -m app.consent withdraw demo_001 support_summary
+```
+
+A missing or withdrawn grant returns HTTP `403` with `consent_denied`. A request-time storage failure returns HTTP `503` with `consent_unavailable`. Both stop forwarding. Withdrawal takes effect on later authorization checks without a restart. Requests already authorized can finish, and previously forwarded data cannot be recalled.
+
+SQLite stores only the synthetic subject ID, purpose, current decision and UTC Unix timestamp for each pair. Chat and reply bodies, transformed text, detected identifiers and spans, token mappings, provider credentials and raw errors stay out of the database. Retention and subject deletion are pending Task 6.2.
+
+The demo trusts the local caller to supply a synthetic identity. It provides no authentication or proof of real-world consent.
 
 ### Detection mode
 
@@ -39,6 +63,8 @@ Hybrid is intended for English-oriented local experiments. It scans every messag
 ```sh
 curl -sS http://127.0.0.1:8000/v1/chat/completions \
   -H 'Content-Type: application/json; charset=utf-8' \
+  -H 'X-DPDP-Subject-ID: demo_001' \
+  -H 'X-DPDP-Purpose: support_summary' \
   --data '{"model":"mock","messages":[
     {"role":"system","content":"Refund checkpoint cedar-orbit. Customer PAN is ABCDE1234F."},
     {"role":"user","content":"I emailed phase3-owner@example.com twice."},
@@ -75,7 +101,7 @@ python -m pytest tests/test_round_trip.py -k transforms_all_roles_and_reuses_tok
 
 In [the round-trip test](tests/test_round_trip.py), `provider.assert_called_once_with(...)` compares the entire captured payload and checks the call count. The test-local spy also injects an assistant reply with an echoed token, a repeated address, a new address, and extra metadata. The response assertion checks that the token stays intact, the repeated address reuses `[EMAIL_1]`, the new address becomes `[EMAIL_3]`, and the metadata is discarded. The live example uses the built-in fixed reply.
 
-The tests use FastAPI `TestClient` and pytest `caplog` to check in-process log records for body text, identifiers, mappings, and error details. Run the curl example against Uvicorn with `--no-access-log` to check live HTTP behavior and server output. The test-local spy verifies the provider payload.
+The tests use FastAPI `TestClient`, an isolated on-disk consent database, and pytest `caplog` to check that in-process logs exclude consent context, body text, identifiers, mappings and error details. Run the curl example against Uvicorn with `--no-access-log` to check live HTTP behavior and server output. The test-local spy verifies the provider payload.
 
 ## Replacement modes
 
@@ -103,6 +129,9 @@ Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gat
 | HTTP status | Error code | Trigger | Mock calls |
 | --- | --- | --- | --- |
 | `400` | `invalid_request` | Invalid JSON, unsupported fields, or invalid message content | 0 |
+| `400` | `invalid_consent_context` | Missing, empty, duplicate, malformed, or unsupported consent headers | 0 |
+| `403` | `consent_denied` | Consent is missing or withdrawn for the exact subject and purpose | 0 |
+| `503` | `consent_unavailable` | Consent storage lookup fails or returns an invalid record | 0 |
 | `403` | `request_blocked` | A detected category is blocked in the conversation | 0 |
 | `403` | `reply_blocked` | A detected category is blocked in the provider reply | 1 |
 | `415` | `unsupported_media_type` | Missing or unsupported `Content-Type` | 0 |

@@ -3,17 +3,19 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import subprocess
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app import detection, main, transformation
+from app import consent, detection, main, transformation
 from app.provider import mock_chat_completion
 from evaluation.build_dataset import CATEGORIES, KINDS, LANGUAGES, ROOT
 from evaluation.scoring import EvaluationError, SpanKey, exact_counts, exact_totals, rate, span_summary, table
@@ -23,6 +25,7 @@ ORIGINAL_REVISION = "de4986e"
 MODEL = "mock"
 MODE = "tokenize"
 CHAT_URL = "/v1/chat/completions"
+CONSENT_HEADERS = {"X-DPDP-Subject-ID": "demo_001", "X-DPDP-Purpose": "support_summary"}
 SUPPORTED = ("EMAIL", "MOBILE", "PAN")
 DETERMINISTIC = (*SUPPORTED, "AADHAAR", "UPI", "BANK_ACCOUNT")
 DEVELOPMENT = ROOT / "data" / "development.jsonl"
@@ -124,9 +127,15 @@ def evaluate(records: list[dict], *, warmup: tuple[str, ...] = ()) -> list[Messa
     results = []
     provider = Mock(wraps=mock_chat_completion)
     with (
+        TemporaryDirectory() as directory,
+        patch.dict(os.environ, {consent.DB_PATH_ENV: str(Path(directory) / "consent.sqlite3")}),
         patch.object(main, "mock_chat_completion", provider),
-        TestClient(main.app, raise_server_exceptions=False) as client,
+        TestClient(main.app, raise_server_exceptions=False, headers=CONSENT_HEADERS.copy()) as client,
     ):
+        consent.set_decision(
+            consent.database_path(), CONSENT_HEADERS["X-DPDP-Subject-ID"],
+            CONSENT_HEADERS["X-DPDP-Purpose"], "granted",
+        )
         detector = main.app.state.detector
         for text in warmup:
             provider.reset_mock()

@@ -2,7 +2,6 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import main
 from app.schemas import ChatRequest
@@ -26,8 +25,8 @@ REFUND_REQUEST = {
 
 
 @pytest.fixture
-def client():
-    with TestClient(main.app) as test_client:
+def client(granted_client):
+    with granted_client as test_client:
         yield test_client
 
 
@@ -106,6 +105,8 @@ def test_image_in_final_message_invalidates_the_entire_conversation(client, prov
     [
         pytest.param(REFUND_REQUEST | {"stream": False}, id="stream-false"),
         pytest.param(REFUND_REQUEST | {"tools": []}, id="tools"),
+        pytest.param(REFUND_REQUEST | {"subject_id": "demo_001"}, id="subject-in-body"),
+        pytest.param(REFUND_REQUEST | {"purpose": "support_summary"}, id="purpose-in-body"),
         pytest.param(REFUND_REQUEST | {"model": "other"}, id="unknown-model"),
         pytest.param(REFUND_REQUEST | {"messages": []}, id="empty-messages"),
         pytest.param(REFUND_REQUEST | {"messages": {}}, id="messages-object"),
