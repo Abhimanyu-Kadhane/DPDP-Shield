@@ -1,6 +1,6 @@
 # Task 4.1A · Synthetic evaluation dataset
 
-This corpus freezes span-level ground truth for synthetic customer-support messages before detector tuning. It covers English and Romanized Hinglish across refunds, payments, deliveries, verification and account or profile support. The original production baseline emits `EMAIL`, `MOBILE` and `PAN`, and Task 4.2A adds `AADHAAR` and `UPI`. The eight evaluation categories describe the intended contents of the messages.
+This corpus freezes span-level ground truth for synthetic customer-support messages before detector tuning. It covers English and Romanized Hinglish across refunds, payments, deliveries, verification and account or profile support. The original production baseline emits `EMAIL`, `MOBILE` and `PAN`. Task 4.2A adds `AADHAAR` and `UPI`, and Task 4.2B adds `BANK_ACCOUNT`. The eight evaluation categories describe the intended contents of the messages.
 
 All messages, names, addresses and identifier values were invented for this corpus. Mailboxes use example domains, and payment handles use fictional provider names. Numeric strings illustrate plausible formats. Their real-world assignment, validity and checksum status are unverified. The corpus is authored and balanced for coverage. Its language, category, format and clean-message frequencies do not estimate real support traffic, and its examples do not cover every valid format or privacy risk.
 
@@ -108,4 +108,25 @@ cp evaluation/data/development.jsonl "$original/evaluation/data/"
 (cd "$original" && "$runner" -m evaluation.evaluate)
 ```
 
-The repository HEAD shown by this replay will be `de4986e`. Compare the detector and development hashes and the measured tables to the frozen baseline. The baseline run used the corpus commit with the same production files.
+The repository HEAD shown by this replay will be `de4986e`. Compare the detector and development hashes and the metrics shared with the frozen baseline. The baseline run used the corpus commit with the same production files.
+
+## Task 4.2B · Expanded deterministic rules
+
+The [expanded-rules report](results/expanded-rules.md) records the six-category detector on the same 240 development messages as the [original baseline](results/baseline.md). To reproduce the expanded report from the expanded detector checkout, run the following from the repository root with the project environment active.
+
+```sh
+scratch=$(mktemp -d)
+python -m evaluation.evaluate --output "$scratch/expanded-rules.md"
+```
+
+The six-category view uses the same category filter for all revisions and keeps every message. The all-eight view also scores PERSON and ADDRESS. The comparison below uses the existing tokenize gateway and the same frozen annotations at each revision.
+
+| Measure | Original `de4986e` | Task 4.2A `09c4523` | Expanded rules |
+| --- | ---: | ---: | ---: |
+| Original-three F1 | 95.88% | 95.88% | 95.88% |
+| Six-category F1 | 71.54% | 85.22% | 94.30% |
+| All-eight TP / FP / FN | 93 / 5 / 131 | 124 / 5 / 100 | 149 / 5 / 75 |
+| All-eight F1 | 57.76% | 70.25% | 78.84% |
+| Forwarded entity leakage | 131/224 | 100/224 | 75/224 |
+| Forwarded sensitive message leakage | 107/174 | 86/174 | 61/174 |
+| Zero-entity messages flagged | 5/66 | 5/66 | 5/66 |

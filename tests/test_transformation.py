@@ -146,6 +146,13 @@ def test_upi_with_pan_local_part_redacts_the_full_union(mode: Mode, label: str):
     assert Transformer(mode).transform_text(text) == f"Pay [REDACTED]. VPA: {label}."
 
 
+@pytest.mark.parametrize("mode, label", [("tokenize", "[BANK_ACCOUNT_1]"), ("mask", "[BANK_ACCOUNT]")])
+def test_bank_account_mobile_overlap_preserves_full_union_in_both_modes(mode: Mode, label: str):
+    text = "Bank account: 84632-59715. Savings account: 004519283."
+
+    assert Transformer(mode).transform_text(text) == f"Bank account: [REDACTED]. Savings account: {label}."
+
+
 def test_transformer_retains_state_across_calls():
     transformer = Transformer()
     assert transformer.transform_text("a@example.com") == "[EMAIL_1]"

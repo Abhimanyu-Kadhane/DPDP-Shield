@@ -130,9 +130,18 @@ def test_aadhaar_skips_unrelated_partial_or_longer_numbers(text):
 def test_aadhaar_label_applies_to_its_field_among_other_numbers():
     prefix = "Order 351618074236, adhaar card: ("
     value = "6438 2615 0972"
-    text = prefix + value + "), bank account 412795080356 and stock serial 468159087621."
+    bank_prefix = prefix + value + "), bank account "
+    bank_number = "412795080356"
+    text = bank_prefix + bank_number + " and stock serial 468159087621."
 
-    assert detect(text) == [Span("AADHAAR", len(prefix), len(prefix) + len(value))]
+    assert detect(text) == [
+        Span("AADHAAR", len(prefix), len(prefix) + len(value)),
+        Span("BANK_ACCOUNT", len(bank_prefix), len(bank_prefix) + len(bank_number)),
+    ]
+
+
+def test_adar_is_not_an_aadhaar_label():
+    assert detect("Adar 456712349012") == []
 
 
 @pytest.mark.parametrize(
@@ -176,3 +185,58 @@ def test_payment_context_does_not_change_an_ordinary_email_to_upi():
     prefix = "Payment receipt email: "
 
     assert detect(prefix + value + ".") == [Span("EMAIL", len(prefix), len(prefix) + len(value))]
+
+
+@pytest.mark.parametrize(
+    "prefix, number, suffix",
+    [
+        ("🧾 Settlement a/c no. (", "004519283", "), please."),
+        ("Savings account ", "0445\u202f9208-6137", "."),
+        ("“", "006431870269541285", "” mera bank khata hai."),
+        ("The mandate is for acct ", "512087316924", "."),
+    ],
+)
+def test_detect_bank_account_with_local_context_and_original_offsets(prefix, number, suffix):
+    text = prefix + number + suffix
+    assert detect(text) == [Span("BANK_ACCOUNT", len(prefix), len(prefix) + len(number))]
+
+
+def test_same_digits_as_bank_account_order_and_corrected_field():
+    number = "006314882793"
+    prefix = "Bank account "
+
+    assert detect(prefix + number + ".") == [Span("BANK_ACCOUNT", len(prefix), len(prefix) + len(number))]
+    assert detect(f"Order reference {number}.") == []
+    assert detect(prefix + number + ", but it's an order reference.") == []
+
+
+def test_bank_account_label_belongs_to_its_own_numeric_field():
+    prefix = "Stock serial 512087316924 bank account: "
+    number = "0037 4562 9118"
+    text = prefix + number + ", tracking ID 403892701650."
+
+    assert detect(text) == [Span("BANK_ACCOUNT", len(prefix), len(prefix) + len(number))]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Please use the customer account 012005976328 for this refund.",
+        "The bank app lists profile account 012005976328 under settings.",
+        "My bank confirmed the transfer. Account number 012005976328 is optional.",
+        "Bank account: •••• 1048.",
+        "Bank account: XXXX 004519283.",
+        "Bank account: 0045192837218336279.",
+        "Bank account: 004519283 4517.",
+        "Bank account: 0037 4562\n9118.",
+        "Bank account: 004519283/19.",
+    ],
+)
+def test_bank_account_rejects_ambiguous_partial_or_extended_numbers(text):
+    assert detect(text) == []
+
+
+def test_mobile_shaped_bank_account_retains_both_candidates():
+    text = "Bank account: 84632-59715."
+
+    assert detect(text) == [Span("BANK_ACCOUNT", 14, 25), Span("MOBILE", 14, 25)]

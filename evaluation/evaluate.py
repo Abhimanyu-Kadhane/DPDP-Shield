@@ -21,6 +21,7 @@ ORIGINAL_REVISION = "de4986e"
 MODEL = "mock"
 MODE = "tokenize"
 SUPPORTED = ("EMAIL", "MOBILE", "PAN")
+DETERMINISTIC = (*SUPPORTED, "AADHAAR", "UPI", "BANK_ACCOUNT")
 DEVELOPMENT = ROOT / "data" / "development.jsonl"
 SpanKey = tuple[str, int, int]
 
@@ -206,8 +207,10 @@ def failure_examples(results: list[MessageResult]) -> str:
     examples = {}
     for result in results:
         if not result.expected and result.predicted:
-            examples.setdefault("Zero-entity message flagged by a structural rule.", (
+            category = next(iter(result.predicted))[0]
+            examples.setdefault(("false positive", category), (
                 result.id, "None", span_summary(result.predicted.elements()),
+                "Zero-entity message flagged by a structural rule.",
             ))
         misses = result.expected - result.predicted
         for span, outcome in result.exposure or ():
@@ -224,21 +227,36 @@ def failure_examples(results: list[MessageResult]) -> str:
                 note = "An original-category occurrence remained fully exposed."
             else:
                 note = "An occurrence outside the original three remained fully exposed."
-            examples.setdefault(note, (result.id, span_summary([span]), span_summary(nearby)))
+            examples.setdefault((outcome, category), (result.id, span_summary([span]), span_summary(nearby), note))
     return table(("Development ID", "Expected", "Predicted at occurrence", "Observation"),
-                 [(*values, note) for note, values in examples.items()])
+                 examples.values())
+
+
+def overlap_section(results: list[MessageResult]) -> str:
+    overlaps = []
+    for result in results:
+        candidates = [detection.Span(*span) for span in sorted(result.predicted, key=lambda span: span[1])]
+        for region in transformation._resolve_overlaps(candidates):
+            if len(region.categories) > 1:
+                overlaps.append((result.id, f"[{region.start}:{region.end}]", ", ".join(sorted(region.categories))))
+    messages = len({record_id for record_id, _, _ in overlaps})
+    summary = f"## Mixed-category overlaps\n\n{len(overlaps)} union regions across {messages} development messages."
+    if overlaps:
+        summary += "\n\n" + table(("Development ID", "Union span", "Categories"), overlaps[:5])
+    return summary
 
 
 def render_report(results: list[MessageResult], dataset_hash: str, revision: str, detector_hash: str) -> str:
     groups = [("All", results), *((language, [r for r in results if r.language == language]) for language in LANGUAGES)]
-    views = [(category, (category,)) for category in CATEGORIES] + [("Original three", SUPPORTED), ("All eight", CATEGORIES)]
+    combined = [("Original three", SUPPORTED), ("Six deterministic", DETERMINISTIC), ("All eight", CATEGORIES)]
+    views = [(category, (category,)) for category in CATEGORIES] + combined
     counts = {(group, view): detector_totals(rows, categories)
               for group, rows in groups for view, categories in views}
     for view, _ in views:
         if counts["All", view] != sum((counts[language, view] for language in LANGUAGES), Counter()):
             raise EvaluationError("Detection language totals do not reconcile")
     for group, _ in groups:
-        for total_view, categories in [("All eight", CATEGORIES), ("Original three", SUPPORTED)]:
+        for total_view, categories in combined:
             if counts[group, total_view] != sum((counts[group, category] for category in categories), Counter()):
                 raise EvaluationError("Detection category totals do not reconcile")
 
@@ -252,17 +270,18 @@ def render_report(results: list[MessageResult], dataset_hash: str, revision: str
         f"- Transformation mode `{MODE}`\n"
         "- Reproduce with `python -m evaluation.evaluate` from the repository root using the project environment.",
         "## Dataset\n\n" + table(
-            ("Language", "Messages", *KINDS, "Sensitive", "Zero entities", "Gold entities", "Original three", "Other five"),
+            ("Language", "Messages", *KINDS, "Sensitive", "Zero entities", "Gold entities", "Original three", "Six deterministic"),
             [(name, len(rows), *(sum(r.kind == kind for r in rows) for kind in KINDS),
               sum(bool(r.expected) for r in rows), sum(not r.expected for r in rows),
               counts[name, "All eight"]["support"], counts[name, "Original three"]["support"],
-              counts[name, "All eight"]["support"] - counts[name, "Original three"]["support"])
+              counts[name, "Six deterministic"]["support"])
              for name, rows in groups],
         ),
         "## Exact-span detection\n\n"
         "Predictions and labels are matched as per-message multisets of `(category, start, end)`. "
-        "Combined rows micro-average counts. The original-three view retains every message and filters both sides "
-        "to EMAIL, MOBILE and PAN. Undefined ratios are `N/A`.",
+        "Combined rows micro-average counts. The original-three and six-deterministic views retain every message "
+        "and filter both sides to their category sets. The original set is EMAIL, MOBILE and PAN. The expanded set "
+        "adds AADHAAR, UPI and BANK_ACCOUNT. Undefined ratios are `N/A`.",
     ]
     for group, _ in groups:
         rows = []
@@ -302,6 +321,7 @@ def render_report(results: list[MessageResult], dataset_hash: str, revision: str
         sections.append("## Forwarded leakage\n\nLeakage rates are unavailable because source coverage could not be verified for every forwarded request.")
     else:
         sections.extend(leakage_sections(results, groups))
+    sections.append(overlap_section(results))
     sections.append("## Representative failures\n\n" + failure_examples(results))
     sections.append(
         "## Method and limitations\n\n"
@@ -332,7 +352,8 @@ def leakage_sections(results: list[MessageResult], groups) -> list[str]:
         raise EvaluationError("Leakage category or language totals do not reconcile")
     entity_rows = [(name, counts["forwarded"], counts["protected"], counts["partial"], counts["exposed"],
                     rate(counts["partial"] + counts["exposed"], counts["forwarded"]))
-                   for name, counts in [*by_category, ("Original three", exposure_totals(results, SUPPORTED)), *by_language]]
+                   for name, counts in [*by_category, ("Original three", exposure_totals(results, SUPPORTED)),
+                                        ("Six deterministic", exposure_totals(results, DETERMINISTIC)), *by_language]]
     message_rows = []
     for name, rows in groups:
         sensitive = [result for result in rows if result.calls and result.expected]

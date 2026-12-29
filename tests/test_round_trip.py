@@ -190,6 +190,27 @@ def test_aadhaar_and_upi_transform_request_and_reply(
     )
 
 
+def test_bank_account_round_trip_reuses_exact_request_token(gateway, caplog):
+    client, provider = gateway
+    number = "004275193618"
+    new_number = "9247 1552 4831"
+    text = f"Order reference {number}; bank account {number}."
+    reply = f"Bank khata {number} confirmed. Savings account {new_number} is pending."
+    provider.return_value = {"role": "assistant", "content": reply}
+
+    response = post_user_message(client, text)
+
+    provider.assert_called_once_with({
+        "model": "mock",
+        "messages": [{"role": "user", "content": f"Order reference {number}; bank account [BANK_ACCOUNT_1]."}],
+    })
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == (
+        "Bank khata [BANK_ACCOUNT_1] confirmed. Savings account [BANK_ACCOUNT_2] is pending."
+    )
+    assert_logs_exclude(caplog, number, new_number, text, reply)
+
+
 @pytest.mark.parametrize(
     "reply, error",
     [
