@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from app import detection, main, transformation
 from app.provider import mock_chat_completion
 from evaluation.build_dataset import CATEGORIES, KINDS, LANGUAGES, ROOT
+from evaluation.scoring import EvaluationError, SpanKey, exact_counts, exact_totals, rate, span_summary, table
 from evaluation.validate_dataset import FROZEN_SHA256
 
 ORIGINAL_REVISION = "de4986e"
@@ -23,11 +24,6 @@ MODE = "tokenize"
 SUPPORTED = ("EMAIL", "MOBILE", "PAN")
 DETERMINISTIC = (*SUPPORTED, "AADHAAR", "UPI", "BANK_ACCOUNT")
 DEVELOPMENT = ROOT / "data" / "development.jsonl"
-SpanKey = tuple[str, int, int]
-
-
-class EvaluationError(ValueError):
-    pass
 
 
 @dataclass
@@ -43,27 +39,14 @@ class MessageResult:
     errors: list[str] = field(default_factory=list)
 
 
-def exact_counts(expected: Counter[SpanKey], predicted: Counter[SpanKey]) -> Counter:
-    return Counter(
-        support=expected.total(), predictions=predicted.total(),
-        tp=(expected & predicted).total(), fp=(predicted - expected).total(),
-        fn=(expected - predicted).total(),
-    )
-
-
 def detector_totals(results: list[MessageResult], categories: tuple[str, ...]) -> Counter:
-    totals = Counter()
-    for result in results:
-        expected = Counter({span: count for span, count in result.expected.items() if span[0] in categories})
-        predicted = Counter({span: count for span, count in result.predicted.items() if span[0] in categories})
-        totals.update(exact_counts(expected, predicted))
-    if totals["support"] != totals["tp"] + totals["fn"] or totals["predictions"] != totals["tp"] + totals["fp"]:
-        raise EvaluationError("Exact-span totals do not reconcile")
-    return totals
-
-
-def rate(numerator: int, denominator: int) -> str:
-    return f"{numerator / denominator:.2%}" if denominator else "N/A"
+    return exact_totals(
+        (
+            Counter({span: count for span, count in result.expected.items() if span[0] in categories}),
+            Counter({span: count for span, count in result.predicted.items() if span[0] in categories}),
+        )
+        for result in results
+    )
 
 
 def clean_counts(results: list[MessageResult], kind: str | None = None) -> tuple[int, int, int]:
@@ -190,17 +173,6 @@ def exposure_totals(results: list[MessageResult], categories: tuple[str, ...]) -
     if totals["forwarded"] != totals["protected"] + totals["partial"] + totals["exposed"]:
         raise EvaluationError("Forwarded entity totals do not reconcile")
     return totals
-
-
-def table(headers: tuple[str, ...], rows) -> str:
-    def line(values) -> str:
-        return "| " + " | ".join(str(value) for value in values) + " |"
-
-    return "\n".join([line(headers), line(("---",) * len(headers)), *(line(row) for row in rows)])
-
-
-def span_summary(spans) -> str:
-    return ", ".join(f"`{category} [{start}:{end}]`" for category, start, end in sorted(spans)) or "None"
 
 
 def failure_examples(results: list[MessageResult]) -> str:

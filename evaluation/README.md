@@ -103,7 +103,7 @@ runner="$PWD/.venv/bin/python"
 original=$(mktemp -d)
 git worktree add --detach "$original" de4986e
 mkdir -p "$original/evaluation/data"
-cp evaluation/evaluate.py evaluation/build_dataset.py evaluation/validate_dataset.py "$original/evaluation/"
+cp evaluation/evaluate.py evaluation/scoring.py evaluation/build_dataset.py evaluation/validate_dataset.py "$original/evaluation/"
 cp evaluation/data/development.jsonl "$original/evaluation/data/"
 (cd "$original" && "$runner" -m evaluation.evaluate)
 ```
@@ -130,3 +130,17 @@ The six-category view uses the same category filter for all revisions and keeps 
 | Forwarded entity leakage | 131/224 | 100/224 | 75/224 |
 | Forwarded sensitive message leakage | 107/174 | 86/174 | 61/174 |
 | Zero-entity messages flagged | 5/66 | 5/66 | 5/66 |
+
+## Task 4.3A · Standalone NER experiment
+
+Install the pinned CPU dependencies and the official English model in a separate, ignored virtual environment. The optional setup leaves production requirements and the gateway package independent of spaCy. [spaCy installation guide](https://spacy.io/usage) · [Official model release](https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0)
+
+```sh
+python3.12 -m venv evaluation/.venv
+evaluation/.venv/bin/python -m pip install --only-binary=:all: -r evaluation/requirements-ner.txt
+evaluation/.venv/bin/python -m evaluation.evaluate_ner
+```
+
+Use `--output /tmp/dpdp-ner-results.md` to write a fresh copy of the measurements. The [experiment report](results/ner-experiment.md) includes the reviewed failure examples and recommendation. The command verifies the pinned development hash and runs one local CPU pass with the tokenizer and `ner`, which has its own Tok2Vec encoder. Each pass scores PERSON and both address proxies from the same original-text predictions. Source coverage measures overlap with annotated intervals, and the experiment makes no gateway or provider calls.
+
+The focused offset, scoring and coverage tests run in the regular project environment with `python -m pytest -q evaluation/test_evaluate_ner.py`. They use synthetic spans and require no model download.
