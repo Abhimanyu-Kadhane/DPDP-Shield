@@ -1,0 +1,335 @@
+# refund_advice_inbox single
+en The refund finally posted. Please send the credit advice to {{EMAIL|fern.refund@example.com}}.
+hinglish Refund ka SMS aa gaya, par mail nahi. Advice {{EMAIL|rutu+credit@example.org}} par bhej do.
+en “{{EMAIL|river.claims@example.net}}” is the inbox where I keep all my refund receipts.
+hinglish Bank ko refund ka proof chahiye. PDF {{EMAIL|nilu_receipts@example.com}} pe mil sakti hai?
+en Café desk update ☕ — forward the refund confirmation to {{EMAIL|cup.refund@receipts.example.org}}, please.
+hinglish Do refunds ek saath aaye. Dono ki advice meri {{EMAIL|tavi.advice@example.net}} wali inbox mein bhejna.
+
+# account_recovery_inbox single
+en I can open the link at {{EMAIL|grove.recovery@example.net}} from this laptop. Can you restart sign-in?
+hinglish Device reset ho gaya. Recovery link {{EMAIL|kora.help@example.org}} par khol paunga.
+en The recovery inbox is ({{EMAIL|violet_access@example.com}}). My old device is with the repair shop.
+hinglish Login screen baar baar wapas aa rahi hai. Recovery contact {{EMAIL|mira.backup@example.net}} hai.
+
+# remove_marketing_recipient single
+en Please unsubscribe {{EMAIL|no.more.promos@example.org}} from the weekend sale list.
+hinglish Flash-sale waale mails {{EMAIL|dhruv+offers@example.net}} pe band kar do; roz aa rahe hain.
+en {{EMAIL|arden.news@example.com}} — remove this address from the partner newsletter too.
+hinglish Maine unsubscribe dabaya tha, phir bhi coupon {{EMAIL|meera.offers@example.org}} par aaya.
+
+# courier_before_gate_closes single
+en The service gate shuts after lunch. Ask the rider to ring {{MOBILE|+91 78261 40937}} on arrival.
+hinglish Driver ko bolna chowki pe ruk ke {{MOBILE|+91-93462-70581}} pe call kare, gate tabhi khulega.
+en ({{MOBILE|8106247593}}) is the number for the gate call. The doorbell downstairs is broken.
+hinglish Guard delivery andar nahi aane de raha. Rider ka call {{MOBILE|72640-91853}} par lagwa do.
+en The ramp entrance has a keypad. Phone {{MOBILE|+917904682315}} from there and I can buzz you in.
+hinglish Main shaam ko side gate pe milunga. Missed call de dena — {{MOBILE|+91 86820 54173}}.
+
+# stop_otp_to_old_sim single
+en The SIM at {{MOBILE|+91‑76194‑82036}} was surrendered. Please stop sending sign-in codes there.
+hinglish Purana SIM {{MOBILE|83502 76194}} band hai. OTP udhar ja raha hai, login kaise karun?
+en I turned in my work SIM ({{MOBILE|+916483920715}}). Can you unlink it from two-step sign-in?
+hinglish {{MOBILE|+91-90362 14758}} ko OTP list se hatao, woh SIM ab mere paas nahi hai.
+en Someone else may have my old SIM. The full number is {{MOBILE|70481.63295}}. Disable codes to it today.
+hinglish SIM recycle ho gaya lagta hai. {{MOBILE|89260-43157}} pe verification message jaane se roko.
+
+# missed_support_callback single
+en I missed the technician earlier. Please put {{MOBILE|83619 47052}} back in the callback queue.
+hinglish Agent ka call chhoot gaya; {{MOBILE|+91 7218046935}} par kal subah dobara try karega?
+en {{MOBILE|+91 (90861) 52734}} — please retry after three. I can leave the meeting then.
+hinglish Call do ring mein kat gaya. Wapas {{MOBILE|7624109358}} par laga do, main free hoon.
+
+# tax_invoice_pan single
+en For the tax invoice, enter my PAN as {{PAN|MKRPT4726L}} in the buyer field.
+hinglish Invoice par PAN {{PAN|QEVPN6582T}} chhap do. Billing address wahi hai.
+en The PDF shows a blank taxpayer field. Fill it with PAN ({{PAN|JTLPR3975H}}) and reissue it.
+hinglish Audit ke liye revised bill chahiye. PAN “{{PAN|vdkpm6053r}}” reh gaya tha.
+en This invoice will go to my accountant. My PAN is {{PAN|XUBPS1648N}}, which belongs in the buyer details.
+hinglish Billing form save ho gaya par PDF mein PAN nahi aaya. {{PAN|LQFPA5829C}} add karke bhejo.
+
+# pan_upload_repair single
+en The image crop cut off my PAN. The full value on the card is {{PAN|HZRPK7165V}}.
+hinglish Photo blur hai, portal ko mera PAN {{PAN|GWFPR3926K}} padh nahi raha.
+en {{PAN|NBQPT8604A}} is the PAN I am uploading. The preview keeps hiding the last letter.
+hinglish PAN photo ulta dikh raha hai. Text mein de raha hoon — {{PAN|FbJpS2387M}}.
+
+# withholding_statement_pan single
+en The deduction statement is missing from my tax dashboard. Could you check PAN {{PAN|YTCPL2579J}}?
+hinglish Payout se tax kata hai. PAN {{PAN|CVMPR4816S}} ke liye deduction statement mil sakta hai?
+en For PAN {{PAN|DQBPN7942G}}, the withholding entry appears twice for the same payout.
+hinglish Tax certificate ka quarter galat hai. {{PAN|KXSPV6184E}} mera PAN hai, isi par correction chahiye.
+
+# aadhaar_enrolment_retry single
+en The e-KYC screen closed while I was confirming Aadhaar {{AADHAAR|2864 7193 0526}}. Can it resume?
+hinglish Aadhaar {{AADHAAR|4719-2853-6042}} daalte hi page refresh hua. Verification phir se karna padega?
+en The form kept my upload but lost Aadhaar ({{AADHAAR|614209753821}}) on the next step.
+hinglish KYC wapas khol do. Aadhaar {{AADHAAR|3972 6418 5037}} bhar ke submit kiya, spinner pe atak gaya.
+en The middle group on my Aadhaar is easy to misread in the preview. Use {{AADHAAR|5287 4036 1972}}.
+hinglish “{{AADHAAR|7493 1268 4057}}” Aadhaar field mein save hua tha. Verify button ab grey hai.
+
+# aadhaar_delink_consent single
+en Please withdraw permission to keep Aadhaar {{AADHAAR|8346-7052-1938}} attached to my profile.
+hinglish Maine consent hata diya. Aadhaar {{AADHAAR|290613847521}} ab bhi linked dikhta hai.
+en My old profile still shows Aadhaar ending in 6052. The full Aadhaar to unlink is {{AADHAAR|3764 9182 6052}}.
+hinglish Verification ho gayi, ab profile se Aadhaar ({{AADHAAR|6483 5091 7246}}) unlink kar do.
+
+# upi_collect_misdirected single
+en A collect request appeared for {{UPI|reed.orders@samplepay}} after I cancelled checkout. Please withdraw it.
+hinglish Collect request {{UPI|dhara-collect@fixturebank}} par abhi tak pending hai. Cancel kar do.
+en {{UPI|mint.collect@sandboxupi}} got a request for the wrong amount. I declined it in the wallet.
+hinglish Meri UPI ID {{UPI|navu.collect@samplepay}} pe store ka request do baar aaya. Ek hi bill tha.
+en Can you trace the collect request sent to UPI ID “{{UPI|PineDesk@fixturebank}}”? The app opened an expired request.
+hinglish Galti se collect accept kar diya. Request jis UPI ID pe tha woh {{UPI|tanu_qa@sandboxupi}} hai.
+
+# upi_cashback_destination single
+en Move the earned cashback to UPI ID {{UPI|spruce.rewards@sandboxupi}} when the balance clears.
+hinglish Cashback bank transfer se mat bhejna, meri UPI ID {{UPI|neel.perks@samplepay}} hai.
+en Payout says complete, but UPI ID ({{UPI|lotus_bonus@fixturebank}}) shows no cashback credit.
+hinglish Chhota cashback redeem karna hai. VPA {{UPI|pari-points@sandboxupi}} pe bhej do.
+
+# bank_fallback_for_closed_card single
+en The original card is closed. Please credit the refund to bank account {{BANK_ACCOUNT|0048 2165 7390}}.
+hinglish Card cancel ho chuka hai; refund ke liye bank khata {{BANK_ACCOUNT|781406293517}} use karo.
+en Use savings account ({{BANK_ACCOUNT|6107-5824-3961}}) for the refund. The card issuer returned it to you.
+hinglish Refund fail bola kyunki card band hai. Mere savings account ka number {{BANK_ACCOUNT|003583124706}} hai.
+en Bank account {{BANK_ACCOUNT|15280647390562}} can receive the transfer if the old card route is unavailable.
+hinglish Pehle card pe refund try hua tha. Ab bank khata “{{BANK_ACCOUNT|2631 4708 9256}}” mein credit kar do.
+
+# seller_settlement_bank single
+en My seller payout bounced. The settlement account number at my bank is {{BANK_ACCOUNT|570428163095}}.
+hinglish Kal se shop ki settlement mere naye bank account {{BANK_ACCOUNT|4062-1795-8302}} mein chahiye.
+en ({{BANK_ACCOUNT|0027 6085 1342}}) is the business bank account. Could you check the settlement setup?
+hinglish Seller dashboard bank khata {{BANK_ACCOUNT|80251467390218}} accept kar raha hai, par payout hold mein hai.
+
+# bank_debit_mandate_cancel single
+en Please revoke the monthly debit mandate for bank account {{BANK_ACCOUNT|1834069257}}.
+hinglish Auto-debit band karwana hai. Savings khata {{BANK_ACCOUNT|009813750246}} se lag raha hai.
+en My bank still shows an active mandate on account {{BANK_ACCOUNT|4260-8137-5046}} after I cancelled the plan.
+hinglish Bank account ({{BANK_ACCOUNT|6541 9803 2716}}) se agli kisht nahi katni chahiye. Mandate pehle hi cancel kiya tha.
+
+# recipient_name_at_reception single
+en Leave the parcel in reception for {{PERSON|Nira Kadam}}. The name on the door is the company name.
+hinglish Reception ko bol dena parcel {{PERSON|Zoya Raval}} ke naam se hai, hamare floor pe mat lana.
+en Please put “{{PERSON|Dev A. Vora}}” on the reception slip so I can collect the box at lunch.
+hinglish {{PERSON|Ruhan Dholak}} ke naam ka parcel hai. Front desk se shaam tak le lenge.
+en The receptionist bins parcels with no recipient name. Mark this one for {{PERSON|Lina D’Souza}}.
+hinglish Lobby mein box rakh do, lekin receiver {{PERSON|M. Ria Nair}} likhna. Security naam poochti hai.
+
+# change_profile_display_name single
+en The app still uses my old display name. Update it to {{PERSON|Tara Lune}} across my profile.
+hinglish Profile pe initials aa rahe hain. Pura naam {{PERSON|Aru Menon}} dikhao pls.
+en Could my account banner say {{PERSON|R Emil Sen}}? That's the name I use with support.
+hinglish Settings mein save kiya tha. Naam “{{PERSON|Miha D’Mello}}” refresh ke baad gayab ho gaya.
+en I use one name, {{PERSON|Revati}}, and the display field keeps asking for a surname.
+hinglish Name field mein lowercase copy ho gaya. Display name {{PERSON|Nevi Kaur}} aise hi capital letters ke saath chahiye.
+
+# warranty_claim_owner single
+en The warranty was filed in the name of Dr. {{PERSON|Omi Parel}}, who bought the item as a gift.
+hinglish Warranty {{PERSON|Rini Palekar}} ke naam se registered hai. Gift mujhe mila tha.
+en For the repair claim, the owner named on the warranty card is {{PERSON|Élan Dutt}}.
+hinglish Service form mein owner {{PERSON|Jai K. Rawal}} hai, pickup koi aur dega.
+
+# exchange_pickup_unit single
+en For the exchange pickup, collect the bag at {{ADDRESS|Unit 3C, 18 Paper Kite Lane}}. The lift is out.
+hinglish Exchange wala parcel {{ADDRESS|Flat 6, Taal Stack, Patang Gali}} se uthana; main niche nahi aa sakti.
+en Please send the pickup to ({{ADDRESS|Door 12, Loom Court}}). The return label still shows the shop.
+hinglish Pickup address “{{ADDRESS|B-8, Neel Dhaaga Walk}}” hai, bell kaam nahi kar rahi.
+en The pickup sheet stops at the street name. Use the whole address, {{ADDRESS|Studio 4, 27 Chalkwing Crescent, Sital Grove}}.
+hinglish Mujhe replacement mil gaya. Purana item {{ADDRESS|Kamra 5, Gubbare Wali Gali}} se le jao.
+
+# mailed_invoice_address single
+en Mail the stamped invoice to {{ADDRESS|PO Box 184, Copper Finch Sorting Office}} so our accounts team can file it.
+hinglish Hard copy bill {{ADDRESS|Post Box 72, Neem Kinar Dak Ghar}} pe bhejna, email wala proof chalega nahi.
+en On the invoice envelope, use {{ADDRESS|Suite 9, Ledger House, 46 Mica Parade, Tindal Ward 570084}}.
+hinglish Company ka mailing address {{ADDRESS|Office 4, Kagaz Bhavan, 61 Syaahi Marg}} hai. Wahi print karna.
+
+# address_for_service_visit single
+en The installation engineer should report to {{ADDRESS|Workshop 7, Saffron Loom Yard}}. Tools can come through the loading bay.
+hinglish Fitting ke liye technician {{ADDRESS|Floor 2, Nila Taana Studio, Bhor Lane}} aaye. Main wahan milungi.
+en {{ADDRESS|Bay 6, 14 Prism Foundry Road}} is where the equipment sits. The reception desk cannot accept the visit.
+hinglish Meter change karne waale ko {{ADDRESS|Shed 11, Peetal Aangan}} bhejo; shaam ko workshop band hoti hai.
+
+# security_alerts_contact_change multi
+en Send sign-in alerts to {{EMAIL|sable.alerts@example.net}} and SMS backups to {{MOBILE|+91 74169 20385}}.
+hinglish Naye login alerts mail {{EMAIL|disha.secure@example.org}} aur mobile {{MOBILE|89562-74130}} dono par chahiye.
+en {{MOBILE|+918071634592}} is the alert phone. Keep {{EMAIL|beech.alert@example.com}} as the notification inbox.
+hinglish Security wale pop-up mein {{MOBILE|+91-93684-70152}} aur {{EMAIL|veera.alert@example.net}} confirm kiye the.
+en The tablet shows half of my update. I set the SMS number to {{MOBILE|68750 12496}} and the alerts inbox to {{EMAIL|cairn.warning@example.org}}.
+hinglish Naya device login kare toh pehle {{EMAIL|isha.notice@example.com}} pe batao, phir {{MOBILE|76290 58143}} pe SMS karna.
+
+# repeat_guest_receipt_address multi
+en I typed {{EMAIL|lark.guest@example.org}} at checkout and again as {{EMAIL|lark.guest@example.org}} on the receipt page. Why didn't it save?
+hinglish Guest order mein {{EMAIL|veer.guest@example.net}} dala, receipt screen pe bhi {{EMAIL|veer.guest@example.net}} tha. Ab field blank hai.
+en Please merge the guest receipts. Both entries show {{EMAIL|orbit.receipt@example.com}} / {{EMAIL|orbit.receipt@example.com}}.
+hinglish Pehli receipt {{EMAIL|reva.basket@example.org}} ko mili; doosri ka email bhi {{EMAIL|reva.basket@example.org}} tha. Order list alag kyun hai?
+en {{EMAIL|clover.guest@example.net}} appears twice, once as the buyer and again as receipt recipient ({{EMAIL|clover.guest@example.net}}).
+hinglish Guest bill mein customer email {{EMAIL|tuli.cart@example.com}} tha aur receipt email bhi {{EMAIL|tuli.cart@example.com}}. Dono rows rakhni hain?
+
+# household_delivery_notes multi
+en Please leave the groceries with {{PERSON|Nilo Rau}} at {{ADDRESS|Flat 2F, Kettle Bloom Court}}. I won't make it home in time.
+hinglish Mere badle {{PERSON|Tira Sethi}} grocery le lengi. Drop {{ADDRESS|Flat 9A, Resham Kunj, Dholak Lane}} par hai.
+en For {{ADDRESS|12 Thimble Row, Ash Loom Estate}}, leave the cooler with {{PERSON|Ayan Bose}} if the bell goes unanswered.
+hinglish Parcel mera hai. {{PERSON|Kirti R. Lal}} ko {{ADDRESS|Unit 11, Bansuri Court}} pe de dena, unko bata diya hai.
+en The booking has two doors listed. Take it to {{ADDRESS|Annexe B, 31 Slate Petal Drive}} and hand it to {{PERSON|Uvi Rane}}.
+hinglish Dawa ka dabba {{ADDRESS|Flat 7, Narm Chhat House}} pe chahiye. Wahan {{PERSON|Nimmi Das}} sign kar dengi.
+
+# upi_bank_statement_reconcile multi
+en Help me reconcile this debit. I paid VPA {{UPI|moss.books@samplepay}} from bank account {{BANK_ACCOUNT|163508271946}}.
+hinglish UPI {{UPI|navya.ledger@fixturebank}} pe payment gayi. Bank khata {{BANK_ACCOUNT|0241 7953 6081}} ke statement mein entry do baar hai.
+en Bank account {{BANK_ACCOUNT|6748-2130-5964}} shows a reversal, but UPI ID {{UPI|elm.ledger@sandboxupi}} still shows the debit.
+hinglish Statement mein {{BANK_ACCOUNT|839417205683}} wale bank account se cut gaya, VPA {{UPI|ravi.tally@samplepay}} pe pending dikhta hai.
+en The ledger credits bank account {{BANK_ACCOUNT|0031 2487 6053}} for a payment made to {{UPI|brass.recon@fixturebank}}. Is that the reversal?
+hinglish Bank account ({{BANK_ACCOUNT|715309642861}}) se debit hua. UPI ID ({{UPI|kiya-entry@sandboxupi}}) pe receipt alag amount ki hai.
+
+# document_name_and_pan multi
+en My onboarding form says {{PERSON|Esha Miral}}, but the PAN document for {{PAN|ZVKPJ8361K}} lists {{PERSON|Esha J. Miral}}.
+hinglish Form mein {{PERSON|Omil Nayak}} aa raha hai. PAN {{PAN|UTDPN2548B}} par naam {{PERSON|Omil V. Nayak}} hai.
+en PAN {{PAN|RLCPS6093D}} was attached to the onboarding entry for {{PERSON|Nivi Daan}}. Can you check the spelling?
+hinglish Document update karna hai: PAN {{PAN|NQHPR4617L}} ke saath naam {{PERSON|Navil Roy}} match nahi ho raha.
+en Could support add the middle initial to {{PERSON|Elina P. Khan}} on the PAN ({{PAN|BXYPP6724W}}) review screen?
+hinglish PAN {{PAN|SJPPT8235U}} upload kiya. Naam {{PERSON|Mahi D. Bedi}} dikhna chahiye, app ne middle initial hata diya.
+
+# aadhaar_dual_confirmation multi
+en In the Aadhaar form I entered {{AADHAAR|6814 2930 5726}} in both fields, including the confirmation line ({{AADHAAR|6814 2930 5726}}).
+hinglish Aadhaar {{AADHAAR|4297-5086-3124}} dala; confirm field mein bhi {{AADHAAR|4297-5086-3124}} hai. Match kyun nahi hua?
+en Are spaces significant in the Aadhaar confirmation? I pasted {{AADHAAR|315870429631}} first and {{AADHAAR|3158 7042 9631}} in the repeat field.
+hinglish Aadhaar confirm karte waqt slip hui. Pehla field {{AADHAAR|7601 4392 8557}}, doosra {{AADHAAR|7601 4392 8857}} tha.
+en The app populated Aadhaar {{AADHAAR|907618325471}} twice, as {{AADHAAR|907618325471}} again beneath the first row. Can the empty check box be the issue?
+hinglish Aadhaar {{AADHAAR|5874 2609 4138}} se verify kar rahi hoon. Repeat box mein {{AADHAAR|587426094138}} bina space ke khud aa gaya.
+
+# repair_escalation_contact_roles multi
+en For the stuck repair claim, my mobile is {{MOBILE|70382 51469}}. Only call the workshop lead's mobile {{MOBILE|+91 81275 40963}} about parts.
+hinglish Repair wale case mein mera phone {{MOBILE|85641-73092}} hai, workshop in-charge ka mobile {{MOBILE|+91-93146-58207}} hai.
+en Escalation calls should go to my mobile {{MOBILE|+916491820573}}, with my co-owner's mobile {{MOBILE|98207 46153}} as a fallback.
+hinglish Claim mere number {{MOBILE|7293164805}} se khula tha. Approval ke liye partner ko {{MOBILE|+91 87461 95203}} pe call karna.
+
+# joint_payee_pan_update multi
+en Both owners received proceeds. Record the first payee PAN {{PAN|RWBPD8724H}} and the joint payee PAN {{PAN|SMEPL4109Q}}.
+hinglish Joint payout ke liye mere PAN {{PAN|PKZPA4681B}} ke saath co-owner ka PAN {{PAN|GDNPS2931A}} jod do.
+en PAN {{PAN|ZFMPK3548N}} is the other payee's. Put my PAN, {{PAN|QJSPB5273D}}, in the lead payee field.
+hinglish Portal ne dono payee PAN ek hi row mein rakhe. {{PAN|WXQPV6902M}} pehla aur {{PAN|JVUPK3402F}} doosra hai.
+
+# billing_address_before_after multi
+en We moved the billing address from {{ADDRESS|14 Linen Cart Way, Millwing Annex}} to {{ADDRESS|Office 8, 62 Ragpaper Crescent}} last month.
+hinglish Pehle billing {{ADDRESS|Room 3, Udaan Kothi, Soot Marg}} pe thi; ab {{ADDRESS|Office 7, Neeli Reel Yard}} use karo.
+en The invoice still says {{ADDRESS|Unit 5, Quartz Tray Close}}. Our new billing address is {{ADDRESS|Suite 2, 40 Vellum Park}}.
+hinglish Billing ke liye {{ADDRESS|22 Panna Path, Rang Hall}} current hai. {{ADDRESS|Desk 3, Taana Arcade}} pichli branch ka tha.
+
+# split_shipment_missing_piece clean
+en The carton had the stand and the screws. Is the shade shipping in another box?
+hinglish Do box expected the, ek hi aaya. Kya baaki samaan alag gaadi mein hai?
+en The delivery history says the bundle is complete, but the refill pack was missing.
+hinglish Outer bag seal tha. Andar wala charger alag se aayega kya?
+en The smaller parcel was delivered days ago. Can you link the second shipment on the same order page?
+hinglish Packing slip pe teen items hain, packet mein do. Missing item ke liye photo kahan upload karun?
+
+# invoice_rounding_dispute clean
+en The invoice rounds the discount to ₹39. The cart showed ₹39.50 just before payment.
+hinglish GST line add karne ke baad total ₹2 zyada hai. Round off kis line pe laga?
+en Can you explain why the invoice shows two decimal places for delivery and three for the discount?
+hinglish Bill mein aadha rupiya ka farak hai. Sirf breakdown chahiye, refund nahi.
+en Please send a breakdown of the ₹0.25 adjustment on page two of the invoice.
+hinglish Dono item ka tax alag round hua lagta hai. Total phir se check karoge?
+
+# expired_promo_terms clean
+en Was the weekend coupon still active at midnight, or did it expire at the start of Sunday?
+hinglish Coupon banner subah tak dikh raha tha, lagate hi expired bola. Valid kab tak tha?
+en The offer flashed up in my cart, then disappeared when I changed the pack size.
+hinglish Buy-two deal checkout tak thi. PIN daalne ke baad hat gayi; koi city restriction tha?
+en The welcome offer says first purchase only. Does a cancelled checkout count as a purchase?
+hinglish Promo pe aaj ki date hai. Ghanta bhi mention kar do, main baad mein order karti hoon.
+
+# subscription_pause_window clean
+en Can I pause the refill plan for July and pick up the remaining deliveries in August?
+hinglish Agle do mahine ghar pe nahi hoon. Plan cancel kiye bina delivery rok sakte ho?
+en I found the pause toggle. Does it also skip the next scheduled payment?
+hinglish Vacation se pehle last refill chahiye. Uske baad wali shipments pause karna hai.
+en If the pause begins today, will the parcel already packed still be sent?
+hinglish Resume dabaya toh next cycle ki date purani aa rahi hai. Billing cycle kab se chalega?
+
+# app_cache_ui_refresh clean
+en The desktop app keeps showing yesterday's tracking even after I reopen it. The browser view is current.
+hinglish App restart kiya par cart ka badge ab bhi 0 hai. Checkout page pe items hain.
+en Is there a way to refresh the store tab without clearing all app settings?
+hinglish Update ke baad purana home screen chipak gaya hai. Cache clear karna padega kya?
+en Café tab still says offline ☕, although the shop list underneath has refreshed.
+hinglish Back jaake dobara khola, saved items ki list phir bhi purani aa rahi hai.
+
+# return_packaging_condition clean
+en The original sleeve tore when I opened it. Can I use a plain box for the return?
+hinglish Plastic seal khol di thi, item use nahi kiya. Return pickup mein issue hoga?
+en I threw away the foam inserts, but kept the retail carton. Is that enough protection for pickup?
+hinglish Tag alag pouch mein hai. Kapde pe wapas lagana zaroori hai kya?
+en The return guide says to cover the barcode. Can I leave the fragile sticker visible?
+hinglish Carton thoda geela ho gaya. Main dry dabbe mein pack karke de sakti hoon?
+
+# refund_timeline_without_identifiers clean
+en How many working days does a refund take after the pickup scan?
+hinglish Refund aaj process hua likha hai. Bank mein dikhne tak kitne din lagte hain?
+en Are weekend days included in the promised credit window?
+hinglish Return kal receive ho gaya tha. App mein refund ka status kab badlega?
+
+# reschedule_visit_slots clean
+en The morning slot overlaps with a school run. Is there a late technician visit on Friday?
+hinglish Kal wala installation dopahar ke baad kar do; subah building ka water shut hai.
+en Do you offer a slot after 17:30 if the lift is available again by then?
+hinglish Booking screen pe Sunday grey hai. Koi next weekend slot khula hai?
+
+# accessible_support_preferences clean
+en Can you send instructions as plain text? My screen reader skips the table in your help card.
+hinglish Voice note samajh nahi aaya. Setup steps thode bade aur clear text mein bhejo.
+en The help animation goes by too fast. Is there a written version with captions for each step?
+hinglish Color se status samajh nahi aata. Button ke neeche word bhi dikha sakte ho?
+
+# statement_reference_disambiguation challenge
+en On the payout review, 483172609546 is the order reference. The account field should stay blank.
+en On the payout review, {{BANK_ACCOUNT|483172609546}} is the bank account number. The order field should stay blank.
+hinglish Payout review mein 720461835927 order number hai. Khata field blank rehne do.
+hinglish Payout review mein {{BANK_ACCOUNT|720461835927}} bank khata number hai. Order field blank rehne do.
+en The payout export put 005724391806 under Bank Account by mistake. It's the order reference from checkout.
+hinglish Payout export mein order column galat hai. {{BANK_ACCOUNT|005724391806}} mera bank khata hai, isi mein credit aana tha.
+
+# at_sign_routing_types challenge
+en The courier timeline shows bay@night as a shift tag. Please show the update timestamp beside it.
+hinglish mera.mint@samplepay yahan delivery status ka test tag hai. Is row ka time missing hai.
+en I sign in with the email “{{EMAIL|bay.night@example.org}}”; can I keep the inbox while changing the app username?
+hinglish Meri UPI ID {{UPI|mera.mint@samplepay}} hai. Payment screen pe is VPA ko save kar do.
+en shade.service@example.net is a literal sample label in the help editor. Please remove it from the published screenshot.
+hinglish Help editor mein woh sample ke liye bhi use hua tha. Actual reply ke liye meri email {{EMAIL|shade.service@example.net}} hai.
+
+# mobile_length_locker_and_phone challenge
+en The locker display gave me pickup code 6842073591. It says that code was already redeemed.
+en Contact my mobile {{MOBILE|6842073591}} if the locker reservation expires during the hold.
+hinglish Parcel box ka pickup code 7913065284 expire ho gaya. Naya code de sakte ho?
+hinglish Locker support se call mere mobile {{MOBILE|7913065284}} par chahiye; screen blank ho gayi.
+
+# aadhaar_length_stock_tracking challenge
+en The item sticker reads 583026491728. It's the stock serial that the swap form is rejecting.
+en The swap form asks me to verify my Aadhaar, {{AADHAAR|583026491728}}, before dispatching a replacement.
+hinglish Battery ke carton ka serial 6208 4753 1986 hai. Replacement screen mein yeh serial scan nahi ho raha.
+hinglish Replacement counter pe meri Aadhaar entry {{AADHAAR|6208 4753 1986}} verify nahi ho rahi. Kitni der lagegi?
+
+# pan_shaped_catalog_codes challenge
+en The customs form calls HNTPS6318K the catalogue code for a lamp. It copied that code into the tax field as well.
+en My buyer PAN is {{PAN|HNTPS6318K}}. The customs form moved it to the catalogue column in the preview.
+hinglish RKWPR5402L lamp ka SKU hai; import form mein apne aap tax ID ke neeche aa gaya.
+hinglish Import form mein tax ID ke liye mera PAN {{PAN|RKWPR5402L}} daalo. Catalogue code already save hai.
+
+# public_map_labels_vs_private_destination challenge
+en The status map calls the whole district Lantern Ward. Who can fix the missing coverage overlay there?
+en My drop-off point is {{ADDRESS|Unit 6, Lantern Ward Goods Arcade}}. The map puts it on the wrong side of the river.
+hinglish Coverage screen mein Sabz Taal zone do baar aa raha hai. Dono mein same delivery rules hain?
+hinglish Mera drop-off point {{ADDRESS|Room 8, Sabz Taal Annexe}} hai. Map ka pin paas wale warehouse pe ja raha hai.
+
+# person_vs_order_interface_label challenge
+en The packing bot reads “Mira” aloud as the name of its sorting mode. Can I mute that prompt?
+en The label printer drops the recipient's given name. The parcel is for {{PERSON|Mira}}; please print her name too.
+hinglish Taru app ka sorting mode hai. Har scan pe mode ka naam bolta hai, awaaz band kar do.
+hinglish Label pe receiver ka first name {{PERSON|Taru}} zor se padhna, parcel unko milna chahiye.
+
+# masked_account_last_four challenge
+en The verification tile says bank account •••• 2639. I can only see the last four digits in that view.
+en The verification tile needs the full bank account number {{BANK_ACCOUNT|641075802639}}. Where do I enter it?
+hinglish Bank account ka sirf last four 5804 dikh raha hai, poora number wali screen kahan hai?
+hinglish Full bank khata {{BANK_ACCOUNT|0014793265804}} verify karna hai; tile mein last four hi aa rahe hain.

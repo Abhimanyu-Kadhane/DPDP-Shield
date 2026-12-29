@@ -1,0 +1,111 @@
+# chargeback_evidence_reply_channel single
+en The dispute portal won't attach both screenshots. Can I reply from {{EMAIL|atlas.dispute@example.net}} with the second one?
+hinglish Chargeback evidence ka reply {{EMAIL|sumi.proof@example.org}} se kiya tha. Kya attachment mili?
+en {{EMAIL|cedar.paperwork@example.com}} is the inbox I used to send the item photos for the payment dispute.
+hinglish Dispute wali mail thread mujhe “{{EMAIL|haru+case@example.net}}” par milti hai. Usi mein photo forward karun?
+en I can only access the dispute thread through {{EMAIL|stone.evidence@files.example.com}}. Please reopen that thread for uploads.
+hinglish Evidence upload band ho gaya, par extra screenshot hai. {{EMAIL|moti.case@example.org}} se bhej sakte hain?
+
+# report_impersonator_contact_number single
+en 🛑 Someone claiming to be your fraud team asked me to ring {{MOBILE|+91.76249.31806}}. Where do I report the number?
+hinglish Fake agent ne {{MOBILE|+91 94816 25073}} se WhatsApp kiya. Chat report ka option kahan hai?
+en The caller introduced himself as the store's claims officer. His callback number was {{MOBILE|8675402193}}.
+hinglish Seller bank wala bolke call kar raha tha — {{MOBILE|+91 71509 26483}}. Is message ko fraud queue mein bhej do.
+en ({{MOBILE|+919612847350}}) is the mobile shown in the impersonation text. I took a screenshot before deleting it.
+hinglish Fraud complaint mein number add karo: {{MOBILE|63048-91527}}. Isi se delivery fee maangi thi.
+
+# membership_nominee_name single
+en Please list {{PERSON|Manvi Toldar}} as nominee for my membership benefits if the account closes.
+hinglish Membership form mein nominee {{PERSON|Hiral Shome}} hai. Save hua ya phir se sign karun?
+en In the beneficiary box I entered Mrs. {{PERSON|Avni Deol}}. Why does it still display “nominee needed”?
+hinglish Claim tab pe nominee ka naam {{PERSON|R. Kavi Pal}} aana chahiye, form mein purana nominee hata diya tha.
+en The PDF truncates my nominee's name. It should show {{PERSON|Léa N. Rami}} on one line.
+hinglish Nominee {{PERSON|Juhi}} hain. Renewal ke baad unka nomination alag se confirm karna padega?
+
+# property_damage_claim_site single
+en The insured equipment was damaged at {{ADDRESS|Loft 3, 59 Brindle Glass Row}} during the leak. Which claim form applies?
+hinglish Claim mein water damage ka location {{ADDRESS|Gala 4, Chandi Pahiya Yard}} hai, store ka address mat daalna.
+en Please amend the incident location to “{{ADDRESS|Basement 2, 73 Linen Finch Road}}” before sending the claim to review.
+hinglish Mere workshop {{ADDRESS|Plot 17, Haldi Kaagaz Estate, Nadi Lane}} mein shelf gir gayi. Incident form photo accept nahi kar raha.
+en {{ADDRESS|Bay C, 32 Tin Willow Parade}} is the insured site that flooded. The paperwork points to the landlord's office.
+hinglish Equipment {{ADDRESS|Unit 8, Gulabi Dhaat Compound}} mein toot gaya tha. Damage report ki site yehi rakho.
+
+# tax_residency_declaration_pan single
+en My tax residency declaration already has this year's dates. I need to fix the PAN to {{PAN|NDPPC7052Y}} before signing it.
+hinglish Residency declaration mein India select kiya hai. PAN {{PAN|SVXPM2598A}} add karne par submit button chalega?
+en {{PAN|kwhpt4317m}} is my Indian PAN. The declaration saved the country but dropped the identifier field.
+hinglish Main do countries ke liye declaration bhar raha hoon. India waali line pe PAN {{PAN|TGLPR8265J}} hona chahiye.
+
+# benefit_profile_merge_aadhaar single
+en Two benefit profiles are registered under my Aadhaar {{AADHAAR|5938 2617 4042}}. Is there a merge option?
+hinglish Membership benefit do profiles mein dikh raha hai. Dono par Aadhaar {{AADHAAR|826415793052}} link tha.
+en Could you transfer the benefit history to the profile associated with Aadhaar {{AADHAAR|3759-2840-6173}}?
+hinglish Aadhaar ({{AADHAAR|2584 7360 1927}}) se duplicate benefit profile khul gaya. Dono history ek jagah chahiye.
+
+# printed_merchant_qr_upi single
+en The stickers show an outdated payee. Print the next QR batch for UPI ID {{UPI|tinsel.counter@demomint}}.
+hinglish Dukaan ka standee naya print karwa raha hoon. VPA {{UPI|ayaaz_shop@trialupi}} hi QR par rahega?
+en Does the counter QR encode {{UPI|willow-till@mockwallet}}? I locked the plastic holder and can't read the insert.
+hinglish Scan ke niche UPI handle “{{UPI|tara.stall@demomint}}” likhna hai. Purana board wapas le lo.
+
+# remittance_recipient_instructions multi
+en For the inbound remittance, the beneficiary's bank account is {{BANK_ACCOUNT|0047128360957}} and their mobile is {{MOBILE|+91 79106 48527}}.
+hinglish Bahar se transfer aana hai. Recipient ka bank khata {{BANK_ACCOUNT|701846205394}}, mobile {{MOBILE|88145-62037}} hai.
+en The remittance form lists mobile {{MOBILE|+917092614358}} for the recipient. Bank account ({{BANK_ACCOUNT|1537 7902 6481}}) should appear below it.
+hinglish Bank account {{BANK_ACCOUNT|006294751304}} beneficiary ka hai. Transfer release pe unke mobile {{MOBILE|+91-83210-58647}} ko message chahiye.
+en I left the contact box empty on the remittance. Please add mobile {{MOBILE|97641 58203}} for bank account {{BANK_ACCOUNT|2479-8021-6350}}.
+hinglish Recipient mobile ({{MOBILE|64052 91738}}) verify ho gaya, ab remittance mein bank khata {{BANK_ACCOUNT|30497158362046}} update kar do.
+
+# donation_acknowledgment_destination multi
+en I made the donation to VPA {{UPI|pollen.fund@trialupi}}. Please send the acknowledgment to {{EMAIL|pollen.receipts@example.org}}.
+hinglish Contribution {{UPI|kesar.drive@demomint}} par chali gayi, donation receipt {{EMAIL|anu.giving@example.net}} par chahiye.
+en {{EMAIL|birch.giving@example.com}} is where I receive donation acknowledgments. The recipient's UPI ID was {{UPI|birch-drive@mockwallet}}.
+hinglish Drive ne receipt inbox {{EMAIL|heera.donate@example.org}} confirm ki. Payment {{UPI|heera.fund@trialupi}} par hua tha.
+en The charity link opened UPI {{UPI|acorn-relief@demomint}} for the contribution. Will you send dated proof to {{EMAIL|acorn+donation@example.net}}?
+hinglish Donation tax receipt {{EMAIL|giri.records@example.com}} pe bhejo. Jis UPI ID pe pay kiya tha woh {{UPI|giri.seva@mockwallet}} hai.
+
+# personal_records_packet_return multi
+en The sealed packet for {{PERSON|Bela Korset}} lists PAN {{PAN|PJLPM5406T}} and Aadhaar {{AADHAAR|4973 8516 2094}}. Return it to {{ADDRESS|Flat 6D, 5 Button Mill Way}}.
+hinglish {{PERSON|Samar Velu}} ka records envelope return karna hai. Manifest par PAN {{PAN|GRQPB6180X}}, Aadhaar {{AADHAAR|6812-0954-7386}}, address {{ADDRESS|Unit G, Rang Pankha Court}} hai.
+en The mailroom needs to route {{PERSON|Ari Naul}}'s packet to {{ADDRESS|Annexe 4, 88 Flint Spool Close}}. Its cover sheet cites Aadhaar {{AADHAAR|315267980413}} and PAN {{PAN|KQBPS7620F}}.
+hinglish Cover sheet pe Aadhaar {{AADHAAR|7638 5092 4716}} aur PAN {{PAN|LRPPR8034N}} hai. Packet {{PERSON|Naimi Dhar}} ko {{ADDRESS|Door 5, Accha Soot Arcade}} par wapas bhej do.
+
+# checkout_currency_display clean
+en The summary switched to euros after I changed language. Can I display the same cart in rupees?
+hinglish Product page INR mein hai, bas checkout mein dollar sign aa raha hai. Charge kis currency mein hoga?
+en Does changing the display currency reset my saved cart quantities?
+hinglish Currency selector se sirf dikhne wala total badalta hai ya final amount bhi?
+en The currency switcher overlaps the Apply button on a narrow screen. Is it available in settings?
+hinglish Regional setting sahi hai, phir bhi price ke aage ₹ ki jagah text aa raha hai.
+
+# freeze_unopened_gift_balance clean
+en Can a gift balance be frozen before the recipient opens the gift notification?
+hinglish Gift wallet lock karna hai jab tak receiver message nahi dekhta. Temporary lock milta hai?
+en If a gift balance is on hold, will the reminder still go out this week?
+hinglish Gift ka balance hide kar diya, par spend button dikh raha hai. Freeze alag option hai kya?
+en Is there a grace period for unfreezing a gift balance that nobody has claimed yet?
+hinglish Gift abhi accept nahi hua. Kya uska balance hold pe rakh ke baad mein release kar sakte ho?
+
+# share_membership_seats clean
+en How many people can share the household membership at once?
+hinglish Family plan ka ek seat khaali karun toh doosra member turant join kar sakta hai?
+en One household seat shows pending. Does it count against the seat limit before acceptance?
+hinglish Group plan mein bachchon ke liye separate seat hoti hai ya parent ke account ke saath free hai?
+
+# teller_deposit_slip_fields challenge
+en The teller slip shows 5862 4107 9350 after Counter Job. That's the printer job number, so it won't match the deposit account.
+en On my teller slip the destination bank account reads {{BANK_ACCOUNT|5862 4107 9350}}. The counter job is on the back.
+hinglish Counter slip pe 007128403596 queue batch ka number hai. Bank khate wala field is copy mein print nahi hua.
+hinglish Teller ne slip pe {{BANK_ACCOUNT|007128403596}} mere deposit ka bank khata likha. Queue batch neeche alag se hai.
+
+# incidental_tokens_in_routing_address challenge
+en The enrollment reply inbox is {{EMAIL|zxdpl4912q@example.com}}. The generated mailbox alias happens to resemble a PAN.
+hinglish UPI ID {{UPI|8426905731@trialupi}} hai. @ se pehle digits wallet alias hain, phone field mein mat daalna.
+en The counter accepts VPA {{UPI|5879426013@mockwallet}} for donations. Those digits are its till alias.
+hinglish Enrollment reply ke liye mail {{EMAIL|7938625104@example.net}} pe bhejna. Inbox ka username sirf digits mein hai.
+
+# address_boundaries_on_parcel_overlay challenge
+en The parcel sticker reads C/O {{PERSON|Sai Ekan}} · {{ADDRESS|Flat 5, 16 Rain Bobbin Walk, Glaze Ward 560079}} · KEEP DRY. Which part goes above the barcode?
+hinglish Sticker pe ATTN {{PERSON|Ira Valecha}} / {{ADDRESS|B-11, Taara Sandook Building}} / CALL ON ARRIVAL likha hai. Slash ke baad instruction alag line pe chahiye.
+en Do not copy Glaze Ward by itself from the routing legend. It's a service zone, and the parcel sticker prints the legend separately.
+hinglish Summary mein sirf HANDLE WITH CARE aur sector arrow aa raha hai; recipient line aur address sticker pe missing hain.
