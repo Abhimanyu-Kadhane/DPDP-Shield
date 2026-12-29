@@ -78,4 +78,34 @@ The validator pins these digests and fails on a mismatch, even if the changed JS
 
 ## Held-out isolation
 
-Both splits can be inspected for dataset integrity during the initial freeze review. After review, use development data for the Task 4.1B baseline and all tuning, debugging, model selection and policy iteration. Keep the held-out source and JSONL out of those workflows. Run the first held-out detector evaluation in Phase 7 after detector settings are fixed. Task 4.1A supplies authored ground truth and dataset-only tooling. Baseline execution and the evaluation harness belong to Task 4.1B.
+The initial Task 4.1A freeze review covered integrity of both splits. Use development data for the baseline and all tuning, debugging, model selection and policy iteration. Keep the held-out source and JSONL out of those workflows. Run the first held-out detector evaluation in Phase 7 after detector settings are fixed.
+
+## Task 4.1B · Development evaluation
+
+From the repository root, use the project Python environment to run the original detector baseline or compare a later implementation against it. The command uses a fixed development JSONL path and checks the pinned development SHA-256 before scoring. It accepts no split or dataset path argument.
+
+```sh
+python -m evaluation.evaluate
+python -m evaluation.evaluate --output /tmp/dpdp-development-results.md
+python -m pytest -q evaluation/test_evaluate.py
+```
+
+The first command prints Markdown. `--output` writes a new Markdown file and refuses to overwrite an existing one, including [the baseline report](results/baseline.md). Reports contain counts, record IDs and span offsets. If gateway execution or provider attribution fails, the command prints the diagnostics, exits nonzero and leaves the requested output path unwritten. A provider call followed by a failing reply still contributes outbound coverage when its capture can be verified.
+
+Raw spans are scored using occurrence counts for each message. The gateway measurement sends one `user` message at a time with model `mock` in tokenize mode. It captures the actual provider request and checks the outbound fields and exact text against a production transformer replay. The replay records the source intervals replaced by the production code. Leakage measures surviving source characters per occurrence, including partial exposure. It does not measure what someone might infer from the remaining context or generated tokens.
+
+### Reproduce the original rules after production changes
+
+Use a separate checkout of `de4986e` with the current evaluation tools and the pinned development JSONL. From the current repository root, with dependencies installed in `.venv`, run the following.
+
+```sh
+runner="$PWD/.venv/bin/python"
+original=$(mktemp -d)
+git worktree add --detach "$original" de4986e
+mkdir -p "$original/evaluation/data"
+cp evaluation/evaluate.py evaluation/build_dataset.py evaluation/validate_dataset.py "$original/evaluation/"
+cp evaluation/data/development.jsonl "$original/evaluation/data/"
+(cd "$original" && "$runner" -m evaluation.evaluate)
+```
+
+The repository HEAD shown by this replay will be `de4986e`. Compare the detector and development hashes and the measured tables to the frozen baseline. The baseline run used the corpus commit with the same production files.

@@ -8,7 +8,10 @@ from collections import Counter, defaultdict
 from itertools import zip_longest
 from pathlib import Path
 
-from build_dataset import CATEGORIES, KINDS, LANGUAGES, ROOT, SPLITS, Message, authored_messages
+if __package__:
+    from .build_dataset import CATEGORIES, KINDS, LANGUAGES, ROOT, SPLITS, Message, authored_messages
+else:
+    from build_dataset import CATEGORIES, KINDS, LANGUAGES, ROOT, SPLITS, Message, authored_messages
 
 EXPECTED_SIZE = {"development": (240, 48), "heldout": (80, 16)}
 # Pinned at the Task 4.1A freeze. The builder never writes these values.
