@@ -34,6 +34,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     category_policy = parse_category_policy(os.getenv(CATEGORY_POLICY_ENV), hybrid=hybrid)
     recognizer = load_person_recognizer() if hybrid else None
 
+    consent_retention_seconds = consent.get_retention_seconds()
     try:
         consent_db = consent.database_path()
         await run_in_threadpool(consent.initialize_database, consent_db)
@@ -50,12 +51,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.detector = configured_detector
     application.state.category_policy = category_policy
     application.state.consent_db = consent_db
+    application.state.consent_retention_seconds = consent_retention_seconds
     try:
         yield
     finally:
         del application.state.detector
         del application.state.category_policy
         del application.state.consent_db
+        del application.state.consent_retention_seconds
 
 
 app = FastAPI(title="DPDP Shield", openapi_url=None, lifespan=lifespan)
@@ -94,7 +97,8 @@ async def chat_completion(request: Request) -> JSONResponse:
 
     try:
         decision = await run_in_threadpool(
-            consent.lookup_decision, request.app.state.consent_db, subjects[0], purposes[0]
+            consent.lookup_decision, request.app.state.consent_db,
+            subjects[0], purposes[0], request.app.state.consent_retention_seconds,
         )
     except Exception:
         return _error_response(503, "consent_unavailable", "Could not verify consent.")

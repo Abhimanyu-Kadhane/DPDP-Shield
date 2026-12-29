@@ -11,13 +11,29 @@ from typing import Literal, NoReturn
 
 DB_PATH_ENV = "DPDP_CONSENT_DB_PATH"
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "consent.sqlite3"
+RETENTION_DAYS_ENV = "DPDP_CONSENT_RETENTION_DAYS"
+SECONDS_PER_DAY = 86_400
 PURPOSES = ("support_summary", "feedback_analysis")
 SUBJECT_ID = re.compile(r"demo_[0-9]{3}")
 Decision = Literal["granted", "withdrawn"]
 
 
+def valid_subject_id(subject_id: str) -> bool:
+    return SUBJECT_ID.fullmatch(subject_id) is not None
+
+
 def valid_context(subject_id: str, purpose: str) -> bool:
-    return SUBJECT_ID.fullmatch(subject_id) is not None and purpose in PURPOSES
+    return valid_subject_id(subject_id) and purpose in PURPOSES
+
+
+def get_retention_seconds() -> int:
+    # Limit the number of digits before conversion, while allowing leading zeroes.
+    digits = os.getenv(RETENTION_DAYS_ENV, "30").lstrip("0")
+    if len(digits) <= 4 and digits.isascii() and digits.isdecimal():
+        days = int(digits)
+        if 1 <= days <= 3650:
+            return days * SECONDS_PER_DAY
+    raise RuntimeError(f"{RETENTION_DAYS_ENV} must be an ASCII whole number of days from 1 to 3650.")
 
 
 def database_path() -> Path:
@@ -65,7 +81,7 @@ def set_decision(path: Path, subject_id: str, purpose: str, decision: Decision) 
         """, (subject_id, purpose, decision, int(time())))
 
 
-def lookup_decision(path: Path, subject_id: str, purpose: str) -> Decision | None:
+def lookup_decision(path: Path, subject_id: str, purpose: str, retention_seconds: int) -> Decision | None:
     with closing(_connect(path, mode="ro")) as connection:
         rows = connection.execute("""
             SELECT subject_id, purpose, decision, updated_at FROM consent_records
@@ -75,14 +91,37 @@ def lookup_decision(path: Path, subject_id: str, purpose: str) -> Decision | Non
     if not rows:
         return None
     stored_subject, stored_purpose, decision, updated_at = rows[0]
+    # A concurrent grant can commit while this lookup is reading the database.
+    now = int(time())
     if (
         len(rows) != 1
         or (stored_subject, stored_purpose) != (subject_id, purpose)
         or decision not in ("granted", "withdrawn")
         or type(updated_at) is not int
+        or not 0 <= updated_at <= now
     ):
         raise ValueError("Invalid stored consent record.")
+    if updated_at <= now - retention_seconds:
+        return None
     return decision
+
+
+def cleanup_expired(path: Path, retention_seconds: int) -> int:
+    with closing(_connect(path, mode="rw")) as connection, connection:
+        cutoff = int(time()) - retention_seconds
+        return connection.execute("""
+            DELETE FROM consent_records
+            WHERE typeof(updated_at) = 'integer' AND updated_at BETWEEN 0 AND ?
+        """, (cutoff,)).rowcount
+
+
+def delete_subject(path: Path, subject_id: str) -> int:
+    if not valid_subject_id(subject_id):
+        raise ValueError("Invalid consent subject.")
+    with closing(_connect(path, mode="rw")) as connection, connection:
+        return connection.execute(
+            "DELETE FROM consent_records WHERE subject_id = ?", (subject_id,)
+        ).rowcount
 
 
 class _ConsentParser(argparse.ArgumentParser):
@@ -93,20 +132,31 @@ class _ConsentParser(argparse.ArgumentParser):
 
 def main() -> None:
     parser = _ConsentParser(prog="python -m app.consent", description=__doc__)
-    parser.add_argument("action", choices=("grant", "withdraw"))
-    parser.add_argument("subject_id", help="Synthetic subject in the format demo_[0-9]{3}")
-    parser.add_argument("purpose", help="One of: " + ", ".join(PURPOSES))
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action in ("grant", "withdraw", "delete"):
+        command = commands.add_parser(action)
+        command.add_argument("subject_id", help="Synthetic subject in the format demo_[0-9]{3}")
+        if action != "delete":
+            command.add_argument("purpose", choices=PURPOSES)
+    commands.add_parser("cleanup", help="Remove expired consent records")
     args = parser.parse_args()
-    if not valid_context(args.subject_id, args.purpose):
-        parser.error("Invalid consent context.")
+    if args.action != "cleanup" and not valid_subject_id(args.subject_id):
+        parser.error("Invalid consent subject.")
 
     try:
         path = database_path()
-        initialize_database(path)
-        decision: Decision = "granted" if args.action == "grant" else "withdrawn"
-        set_decision(path, args.subject_id, args.purpose, decision)
+        if args.action == "cleanup":
+            deleted = cleanup_expired(path, get_retention_seconds())
+        elif args.action == "delete":
+            deleted = delete_subject(path, args.subject_id)
+        else:
+            initialize_database(path)
+            decision: Decision = "granted" if args.action == "grant" else "withdrawn"
+            set_decision(path, args.subject_id, args.purpose, decision)
+            return
     except Exception:
         parser.exit(1, "Could not update consent.\n")
+    print(deleted)
 
 
 if __name__ == "__main__":

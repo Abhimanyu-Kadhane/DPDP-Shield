@@ -8,6 +8,7 @@ from app import consent, main
 def consent_db(tmp_path, monkeypatch):
     path = tmp_path / "runtime" / "consent.sqlite3"
     monkeypatch.setenv(consent.DB_PATH_ENV, str(path))
+    monkeypatch.delenv(consent.RETENTION_DAYS_ENV, raising=False)
     return path
 
 

@@ -30,6 +30,7 @@ FORWARDED = {
 DENIED = {"error": {"code": "consent_denied", "message": "Consent is required for this purpose."}}
 UNAVAILABLE = {"error": {"code": "consent_unavailable", "message": "Could not verify consent."}}
 BAD_CONTEXT = {"error": {"code": "invalid_consent_context", "message": "Invalid consent context."}}
+DAY = 86_400
 
 
 @pytest.fixture
@@ -38,6 +39,14 @@ def provider(monkeypatch, caplog):
     spy = Mock(return_value={"role": "assistant", "content": REPLY})
     monkeypatch.setattr(main, "mock_chat_completion", spy)
     return spy
+
+
+@pytest.fixture
+def clock(consent_db, monkeypatch):
+    clock = Mock(return_value=1_700_000_000)
+    monkeypatch.setenv(consent.RETENTION_DAYS_ENV, "1")
+    monkeypatch.setattr(consent, "time", clock)
+    return clock
 
 
 def assert_private(caplog, *outputs, extra=()):
@@ -141,6 +150,156 @@ def run_cli(*args):
     )
 
 
+def stored_records(path):
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as database:
+        return database.execute("SELECT * FROM consent_records ORDER BY subject_id, purpose").fetchall()
+
+
+@pytest.mark.parametrize("setting, days", [(None, 30), ("2", 2), ("0002", 2), ("3650", 3650)])
+def test_lifespan_loads_retention_duration(consent_db, monkeypatch, setting, days):
+    if setting is not None:
+        monkeypatch.setenv(consent.RETENTION_DAYS_ENV, setting)
+    with TestClient(main.app):
+        assert main.app.state.consent_retention_seconds == days * DAY
+
+
+@pytest.mark.parametrize("setting", [
+    pytest.param("", id="empty"),
+    pytest.param("0", id="zero"),
+    pytest.param("-1", id="negative"),
+    pytest.param("+1", id="positive-sign"),
+    pytest.param("1.5", id="fraction"),
+    pytest.param(" 1", id="leading-space"),
+    pytest.param("1\t", id="trailing-tab"),
+    pytest.param("retention-marker@example.com", id="text"),
+    pytest.param("３", id="non-ascii"),
+    pytest.param("3651", id="out-of-range"),
+    pytest.param("9" * 5000, id="excessive-digits"),
+])
+def test_invalid_retention_stops_startup_safely(consent_db, monkeypatch, caplog, setting):
+    monkeypatch.setenv(consent.RETENTION_DAYS_ENV, setting)
+    with pytest.raises(RuntimeError) as error:
+        with TestClient(main.app):
+            pytest.fail("Unexpected successful startup")
+
+    assert str(error.value) == "DPDP_CONSENT_RETENTION_DAYS must be an ASCII whole number of days from 1 to 3650."
+    assert error.value.__context__ is None
+    assert_private(caplog, "".join(traceback.format_exception(error.value)), extra=(
+        "retention-marker@example.com", str(consent_db), "ValueError",
+    ))
+    assert not consent_db.parent.exists()
+
+
+def test_expiry_boundary_and_fresh_grant(consent_db, clock, provider, monkeypatch):
+    subject, purpose = HEADERS[SUBJECT], HEADERS[PURPOSE]
+    updated_at = clock.return_value
+    other_subject = {SUBJECT: "demo_002"}
+    with TestClient(main.app, headers=HEADERS.copy()) as client:
+        consent.set_decision(consent_db, subject, purpose, "granted")
+        consent.set_decision(consent_db, subject, "feedback_analysis", "withdrawn")
+        consent.set_decision(consent_db, other_subject[SUBJECT], purpose, "granted")
+        original = stored_records(consent_db)
+
+        # The running gateway continues using the duration validated at startup.
+        monkeypatch.setenv(consent.RETENTION_DAYS_ENV, "2")
+        for offset, status in [(-1, 200), (0, 403), (1, 403)]:
+            clock.return_value = updated_at + DAY + offset
+            clock.reset_mock()
+            response = client.post(CHAT_URL, json=CHAT)
+            assert response.status_code == status
+            clock.assert_called_once_with()
+            if status == 200:
+                provider.assert_called_once_with(FORWARDED)
+                provider.reset_mock()
+            else:
+                assert response.json() == DENIED
+                provider.assert_not_called()
+            assert stored_records(consent_db) == original
+
+        response = client.post(CHAT_URL, json=CHAT, headers={PURPOSE: "feedback_analysis"})
+        assert (response.status_code, response.json()) == (403, DENIED)
+        assert client.post(CHAT_URL, json=CHAT, headers=other_subject).status_code == 403
+        provider.assert_not_called()
+        assert stored_records(consent_db) == original
+
+        consent.set_decision(consent_db, subject, purpose, "granted")
+        assert client.post(CHAT_URL, json=CHAT).status_code == 200
+        provider.assert_called_once_with(FORWARDED)
+        assert stored_records(consent_db) == [
+            original[0], (subject, purpose, "granted", clock.return_value), original[2],
+        ]
+
+    provider.reset_mock()
+    with TestClient(main.app, headers=HEADERS.copy()) as restarted:
+        assert restarted.post(CHAT_URL, json=CHAT, headers=other_subject).status_code == 200
+        provider.assert_called_once_with(FORWARDED)
+
+
+def test_cleanup_matches_expiry_boundary_and_is_repeatable(consent_db, clock, provider, capsys, monkeypatch):
+    now = clock.return_value
+    cutoff = now - DAY
+    expired = [
+        ("demo_001", "support_summary", "granted", cutoff),
+        ("demo_001", "feedback_analysis", "withdrawn", cutoff - 1),
+    ]
+    unexpired = [
+        ("demo_002", "support_summary", "granted", cutoff + 1),
+        ("demo_002", "feedback_analysis", "withdrawn", now),
+    ]
+    invalid = [
+        ("demo_003", "support_summary", "granted", -1),
+        ("demo_003", "feedback_analysis", "withdrawn", now + 1),
+        ("demo_004", "support_summary", "granted", "stored-time-marker@example.com"),
+    ]
+    with TestClient(main.app, headers=HEADERS.copy()) as client:
+        with closing(sqlite3.connect(consent_db)) as database, database:
+            database.execute("PRAGMA ignore_check_constraints = ON")
+            database.executemany("INSERT INTO consent_records VALUES (?, ?, ?, ?)", expired + unexpired + invalid)
+
+        response = client.post(CHAT_URL, json=CHAT)
+        assert (response.status_code, response.json()) == (403, DENIED)
+        provider.assert_not_called()
+        assert stored_records(consent_db) == sorted(expired + unexpired + invalid)
+
+        monkeypatch.setattr(sys, "argv", ["app.consent", "cleanup"])
+        for count in (2, 0):
+            clock.reset_mock()
+            consent.main()
+            clock.assert_called_once_with()
+            assert capsys.readouterr() == (f"{count}\n", "")
+            assert stored_records(consent_db) == sorted(unexpired + invalid)
+
+
+def test_delete_removes_only_the_exact_subject(consent_db, clock, provider, monkeypatch, caplog):
+    now = clock.return_value
+    removed = [
+        ("demo_001", "feedback_analysis", "withdrawn", now - DAY),
+        ("demo_001", "support_summary", "granted", now),
+    ]
+    preserved = [("demo_002", "support_summary", "granted", now)]
+    with TestClient(main.app, headers=HEADERS.copy()) as client:
+        with closing(sqlite3.connect(consent_db)) as database, database:
+            database.executemany("INSERT INTO consent_records VALUES (?, ?, ?, ?)", removed + preserved)
+        assert stored_records(consent_db) == removed + preserved
+        assert client.post(CHAT_URL, json=CHAT).status_code == 200
+        provider.assert_called_once_with(FORWARDED)
+        provider.reset_mock()
+
+        monkeypatch.setenv(consent.RETENTION_DAYS_ENV, "unused-retention-marker@example.com")
+        for subject, count in [("demo_001", 2), ("demo_001", 0), ("demo_003", 0)]:
+            cli = run_cli("delete", subject)
+            assert (cli.returncode, cli.stdout, cli.stderr) == (0, f"{count}\n", "")
+            assert stored_records(consent_db) == preserved
+
+        for purpose in ("support_summary", "feedback_analysis"):
+            response = client.post(CHAT_URL, json=CHAT, headers={PURPOSE: purpose})
+            assert (response.status_code, response.json()) == (403, DENIED)
+            provider.assert_not_called()
+        assert client.post(CHAT_URL, json=CHAT, headers={SUBJECT: "demo_002"}).status_code == 200
+        provider.assert_called_once_with(FORWARDED)
+    assert_private(caplog, response.text, extra=("demo_002", str(consent_db), "DELETE FROM"))
+
+
 def test_cli_changes_current_consent_live_and_grant_survives_restart(consent_db, provider, caplog):
     subject = HEADERS[SUBJECT]
     purpose = HEADERS[PURPOSE]
@@ -191,8 +350,10 @@ def test_cli_changes_current_consent_live_and_grant_survives_restart(consent_db,
     assert_private(caplog, response.text, extra=(str(consent_db), "SELECT", "UPDATE"))
 
 
-@pytest.mark.parametrize("failure", ["missing-file", "locked-file", "invalid-decision", "invalid-timestamp"])
-def test_storage_lookup_fails_closed(granted_client, consent_db, provider, caplog, failure):
+@pytest.mark.parametrize("failure", [
+    "missing-file", "locked-file", "invalid-decision", "invalid-timestamp", "negative-timestamp", "future-timestamp",
+])
+def test_storage_lookup_fails_closed(granted_client, consent_db, provider, caplog, monkeypatch, failure):
     detail = "invalid-stored-marker@example.com"
     with granted_client as client, ExitStack() as stack:
         if failure == "missing-file":
@@ -207,7 +368,13 @@ def test_storage_lookup_fails_closed(granted_client, consent_db, provider, caplo
                     if failure == "invalid-decision":
                         database.execute("UPDATE consent_records SET decision = ?", (detail,))
                     else:
-                        database.execute("UPDATE consent_records SET updated_at = ?", (detail,))
+                        monkeypatch.setattr(consent, "time", lambda: 1_700_000_000)
+                        timestamp = {
+                            "invalid-timestamp": detail,
+                            "negative-timestamp": -1,
+                            "future-timestamp": 1_700_000_001,
+                        }[failure]
+                        database.execute("UPDATE consent_records SET updated_at = ?", (timestamp,))
 
         response = client.post(CHAT_URL, json=CHAT)
 
@@ -256,3 +423,41 @@ def test_cli_invalid_arguments_are_safe_and_do_not_initialize_storage(consent_db
         2, "", "Invalid arguments. Run python -m app.consent --help.\n",
     )
     assert not consent_db.parent.exists()
+
+
+@pytest.mark.parametrize("args, code", [
+    (("delete", "delete-marker@example.com"), 2),
+    (("cleanup", "extra-marker@example.com"), 2),
+    (("cleanup",), 1),
+])
+def test_invalid_maintenance_arguments_or_retention_preserve_rows(consent_db, clock, monkeypatch, args, code):
+    consent.initialize_database(consent_db)
+    consent.set_decision(consent_db, "demo_001", "support_summary", "granted")
+    original = stored_records(consent_db)
+    monkeypatch.setenv(consent.RETENTION_DAYS_ENV, "cleanup-retention-marker@example.com")
+
+    cli = run_cli(*args)
+
+    error = "Invalid arguments. Run python -m app.consent --help.\n" if code == 2 else "Could not update consent.\n"
+    assert (cli.returncode, cli.stdout, cli.stderr) == (code, "", error)
+    assert stored_records(consent_db) == original
+
+
+@pytest.mark.parametrize("args", [("cleanup",), ("delete", "demo_001")])
+def test_maintenance_requires_existing_database(consent_db, args):
+    consent_db.parent.mkdir()
+    cli = run_cli(*args)
+
+    assert (cli.returncode, cli.stdout, cli.stderr) == (1, "", "Could not update consent.\n")
+    assert not consent_db.exists()
+
+
+def test_locked_database_rejects_cli_deletion_without_mutating(consent_db, clock):
+    consent.initialize_database(consent_db)
+    consent.set_decision(consent_db, "demo_001", "support_summary", "granted")
+    original = stored_records(consent_db)
+    with closing(sqlite3.connect(consent_db)) as database:
+        database.execute("BEGIN IMMEDIATE")
+        cli = run_cli("delete", "demo_001")
+        assert (cli.returncode, cli.stdout, cli.stderr) == (1, "", "Could not update consent.\n")
+    assert stored_records(consent_db) == original

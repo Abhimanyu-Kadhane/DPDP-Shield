@@ -38,9 +38,24 @@ To withdraw that permission, run the following command. Running `grant` again re
 python -m app.consent withdraw demo_001 support_summary
 ```
 
-A missing or withdrawn grant returns HTTP `403` with `consent_denied`. A request-time storage failure returns HTTP `503` with `consent_unavailable`. Both stop forwarding. Withdrawal takes effect on later authorization checks without a restart. Requests already authorized can finish, and previously forwarded data cannot be recalled.
+A missing, withdrawn or expired grant returns HTTP `403` with `consent_denied`. A request-time storage failure or invalid stored record returns HTTP `503` with `consent_unavailable`. Both stop forwarding.
 
-SQLite stores only the synthetic subject ID, purpose, current decision and UTC Unix timestamp for each pair. Chat and reply bodies, transformed text, detected identifiers and spans, token mappings, provider credentials and raw errors stay out of the database. Retention and subject deletion are pending Task 6.2.
+### Retention and deletion
+
+`DPDP_CONSENT_RETENTION_DAYS` defaults to 30 and accepts ASCII whole days from 1 through 3650. The gateway validates it at startup and uses that value until restart. Grants and withdrawals expire when `now >= updated_at + (retention_days * 86400)`, using integer UTC Unix seconds. The gateway enforces expiry on every lookup, including before cleanup. Each new grant or withdrawal writes a fresh timestamp.
+
+Changing retention applies to existing rows on the next gateway startup or cleanup run. Increasing it can make an expired grant valid again if the row is still stored. Use the same retention setting for the gateway and cleanup.
+
+Run cleanup manually to remove expired grants and withdrawals. To remove every consent record for a specific synthetic subject, regardless of age or purpose, use `delete`.
+
+```sh
+python -m app.consent cleanup
+python -m app.consent delete demo_001
+```
+
+Both commands require an existing database and print the number of rows removed. Repeating either command returns zero if no more rows qualify. Subject deletion preserves other subjects. Withdrawal keeps a withdrawn decision for one purpose, expiry makes a stored record unusable under the active policy, and deletion removes the row. Committed withdrawals and deletions affect later authorization checks without a restart. Previously authorized requests may finish, and deletion cannot recall previously forwarded data. Logical database deletion does not guarantee forensic erasure from storage or backups.
+
+SQLite stores only the synthetic subject ID, purpose, current decision and UTC Unix timestamp for each pair. Chat and reply bodies, transformed text, detected identifiers and spans, token mappings, provider credentials and raw errors stay out of the database.
 
 The demo trusts the local caller to supply a synthetic identity. It provides no authentication or proof of real-world consent.
 
@@ -130,7 +145,7 @@ Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gat
 | --- | --- | --- | --- |
 | `400` | `invalid_request` | Invalid JSON, unsupported fields, or invalid message content | 0 |
 | `400` | `invalid_consent_context` | Missing, empty, duplicate, malformed, or unsupported consent headers | 0 |
-| `403` | `consent_denied` | Consent is missing or withdrawn for the exact subject and purpose | 0 |
+| `403` | `consent_denied` | Consent is missing, withdrawn, or expired for the exact subject and purpose | 0 |
 | `503` | `consent_unavailable` | Consent storage lookup fails or returns an invalid record | 0 |
 | `403` | `request_blocked` | A detected category is blocked in the conversation | 0 |
 | `403` | `reply_blocked` | A detected category is blocked in the provider reply | 1 |
