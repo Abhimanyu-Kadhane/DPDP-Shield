@@ -12,10 +12,15 @@ PROVIDER_FAILURE_DETAIL = f"{PROVIDER_FAILURE_MARKER}: {PROVIDER_FAILURE_EMAIL}"
 
 
 @pytest.fixture
-def gateway(monkeypatch, caplog):
+def provider(monkeypatch, caplog):
     caplog.set_level("DEBUG")
-    provider = Mock()
-    monkeypatch.setattr(main, "mock_chat_completion", provider)
+    spy = Mock()
+    monkeypatch.setattr(main, "mock_chat_completion", spy)
+    return spy
+
+
+@pytest.fixture
+def gateway(provider):
     with TestClient(main.app) as client:
         yield client, provider
 
@@ -137,6 +142,102 @@ def test_local_mask_mode_applies_to_request_and_reply(gateway, monkeypatch):
     assert response.status_code == 200
     assert response.json()["choices"][0]["message"]["content"] == (
         "Ask [EMAIL] to check PAN [PAN] or call [MOBILE]."
+    )
+
+
+@pytest.mark.parametrize("mode, pan_label", [("mask", "[PAN]"), ("tokenize", "[PAN_1]")])
+def test_category_actions_override_global_mode_and_reuse_tokens(monkeypatch, provider, mode, pan_label):
+    monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","MOBILE":"tokenize"}')
+    monkeypatch.setattr(main, "TRANSFORMATION_MODE", mode)
+    provider.return_value = {
+        "role": "assistant", "content": "Email a@example.com. Call 9876543210 or 8765432109.",
+    }
+    messages = [
+        {"role": "system", "content": "Customer PAN is ABCDE1234F."},
+        {"role": "user", "content": "Email a@example.com or call 9876543210."},
+        {"role": "assistant", "content": "Did 9876543210 respond?"},
+    ]
+
+    with TestClient(main.app) as client:
+        response = client.post(CHAT_URL, json={"model": "mock", "messages": messages})
+
+    provider.assert_called_once_with({
+        "model": "mock",
+        "messages": [
+            {"role": "system", "content": f"Customer PAN is {pan_label}."},
+            {"role": "user", "content": "Email [EMAIL] or call [MOBILE_1]."},
+            {"role": "assistant", "content": "Did [MOBILE_1] respond?"},
+        ],
+    })
+    assert response.status_code == 200
+    assert response.json() == {
+        "model": "mock",
+        "choices": [{"message": {
+            "role": "assistant", "content": "Email [EMAIL]. Call [MOBILE_1] or [MOBILE_2].",
+        }}],
+    }
+
+
+@pytest.mark.parametrize("blocked_index", [0, 1, 2], ids=["system", "assistant", "final-user"])
+def test_blocked_message_prevents_provider_call(monkeypatch, provider, caplog, blocked_index):
+    monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","PAN":"block"}')
+    detector = Mock(wraps=transformation.detect)
+    monkeypatch.setattr(transformation, "detect", detector)
+    request_marker = "Request checkpoint amber-lark"
+    blocked_marker = "Blocked checkpoint birch-slate"
+    email = "phase5-request@example.com"
+    pan = "ABCDE1234F"
+    messages = [
+        {"role": "system", "content": f"{request_marker}: email {email}."},
+        {"role": "assistant", "content": "The refund is pending."},
+        {"role": "user", "content": "Check ORD-4721."},
+    ]
+    messages[blocked_index]["content"] += f" {blocked_marker}: PAN {pan}."
+    attempted_override = '{"PAN":"mask"}'
+
+    with TestClient(main.app) as client:
+        response = client.post(
+            CHAT_URL,
+            json={"model": "mock", "messages": messages},
+            params={"category_policy": attempted_override},
+            headers={"X-DPDP-Category-Policy": attempted_override},
+        )
+
+    assert detector.call_args_list == [call(message["content"]) for message in messages[:blocked_index + 1]]
+    provider.assert_not_called()
+    assert response.status_code == 403
+    assert response.json() == {
+        "error": {"code": "request_blocked", "message": "Request blocked by local policy."},
+    }
+    assert_error_excludes(
+        response, caplog, request_marker, blocked_marker, email, pan, "[EMAIL]",
+        *(message["content"] for message in messages),
+    )
+
+
+def test_blocked_provider_reply_withholds_text_and_metadata(monkeypatch, provider, caplog):
+    monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"EMAIL":"mask","PAN":"block"}')
+    request_marker = "Request checkpoint indigo-dune"
+    reply_marker = "Reply checkpoint copper-fern"
+    email = "phase5-dispatch@example.com"
+    pan = "ABCDE1234F"
+    metadata = "phase5-provider-metadata@example.com"
+    request_text = f"{request_marker}: ask {email}."
+    reply_text = f"{reply_marker}: PAN {pan}."
+    provider.return_value = {"role": "assistant", "content": reply_text, "metadata": metadata}
+
+    with TestClient(main.app) as client:
+        response = post_user_message(client, request_text)
+
+    provider.assert_called_once_with({
+        "model": "mock", "messages": [{"role": "user", "content": f"{request_marker}: ask [EMAIL]."}],
+    })
+    assert response.status_code == 403
+    assert response.json() == {
+        "error": {"code": "reply_blocked", "message": "Provider reply withheld by local policy."},
+    }
+    assert_error_excludes(
+        response, caplog, request_text, reply_text, request_marker, reply_marker, email, pan, metadata, "[EMAIL]",
     )
 
 

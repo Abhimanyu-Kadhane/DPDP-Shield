@@ -83,6 +83,19 @@ Set `TRANSFORMATION_MODE` in [`app/main.py`](app/main.py) to `"tokenize"` (defau
 
 The gateway shares one in-memory transformer across the request and reply, then discards its state. Identifiers are never automatically restored. The gateway does not store conversation history or token mappings.
 
+### Local category policy
+
+Set `DPDP_CATEGORY_POLICY` when starting the gateway to override the global mode for individual categories.
+
+```sh
+DPDP_CATEGORY_POLICY='{"EMAIL":"mask","MOBILE":"tokenize","PAN":"block","AADHAAR":"block"}' \
+  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Use exact category names (`EMAIL`, `MOBILE`, `PAN`, `AADHAAR`, `UPI`, `BANK_ACCOUNT`, `PERSON`) and actions (`mask`, `tokenize`, `block`). `PERSON` policies require `DPDP_DETECTION_MODE=hybrid`. Categories without an override use `TRANSFORMATION_MODE`. Leave the setting unset or use `{}` to apply the global mode to every category. An empty string, invalid JSON, duplicate keys, or unsupported categories or actions stop startup.
+
+A block in any message, including history, rejects the entire conversation before calling the provider. A block in the provider reply withholds the entire reply after the provider call. The gateway checks all detected candidates for blocks before merging overlaps. Other mixed-category overlaps still use `[REDACTED]` for the full region. Policy enforcement depends on detection, so missed identifiers can pass through.
+
 ## Errors
 
 Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gateway-authored message.
@@ -90,6 +103,8 @@ Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gat
 | HTTP status | Error code | Trigger | Mock calls |
 | --- | --- | --- | --- |
 | `400` | `invalid_request` | Invalid JSON, unsupported fields, or invalid message content | 0 |
+| `403` | `request_blocked` | A detected category is blocked in the conversation | 0 |
+| `403` | `reply_blocked` | A detected category is blocked in the provider reply | 1 |
 | `415` | `unsupported_media_type` | Missing or unsupported `Content-Type` | 0 |
 | `500` | `request_processing_failed` | Request scan or transformation fails | 0 |
 | `502` | `provider_failure` | Mock raises or returns an unusable assistant message | 1 |

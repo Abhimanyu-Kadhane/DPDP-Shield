@@ -1,9 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from unittest.mock import Mock
 
 import pytest
 
+from app import transformation
 from app.detection import Span
+from app.policy import PolicyBlocked
 from app.schemas import ChatMessage
 from app.transformation import Mode, Transformer, _resolve_overlaps
 
@@ -122,6 +125,35 @@ def test_resolves_overlap_unions_and_keeps_adjacent_spans_separate():
         (17, 19, frozenset({"EMAIL"})),
     ]
     assert spans == original
+
+
+@pytest.mark.parametrize(
+    "blocked_span",
+    [Span("PAN", 4, 8), Span("PAN", 6, 12)],
+    ids=["contained", "extends-past-first-span"],
+)
+def test_block_checks_original_candidates_before_resolving_overlaps(monkeypatch, blocked_span):
+    text = "abcdefghijkl"
+    detector = Mock(return_value=[Span("EMAIL", 0, 8), blocked_span])
+    resolve = Mock(wraps=_resolve_overlaps)
+    monkeypatch.setattr(transformation, "_resolve_overlaps", resolve)
+    transformer = Transformer(detector=detector, policy={"EMAIL": "mask", "PAN": "block"})
+
+    with pytest.raises(PolicyBlocked) as error:
+        transformer.transform_text(text)
+
+    assert error.value.args == ()
+    detector.assert_called_once_with(text)
+    resolve.assert_not_called()
+
+
+def test_nonblocked_mixed_policy_overlap_redacts_union_without_allocating_tokens():
+    text = "|abcdefghijklmn,op|"
+    spans = [Span("EMAIL", 1, 9), Span("PAN", 7, 13), Span("PAN", 13, 15), Span("EMAIL", 16, 18)]
+    transformer = Transformer(detector=lambda _: spans, policy={"EMAIL": "mask", "PAN": "tokenize"})
+
+    assert transformer.transform_text(text) == "|[REDACTED][PAN_1],[EMAIL]|"
+    assert transformer._tokens == {("PAN", "mn"): "[PAN_1]"}
 
 
 @pytest.mark.parametrize(

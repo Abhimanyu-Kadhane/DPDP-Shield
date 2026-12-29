@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.detection import Category, Detector, Span, detect
+from app.policy import CategoryPolicy, PolicyBlocked
 from app.schemas import ChatMessage
 
 Mode = Literal["mask", "tokenize"]
@@ -44,18 +45,26 @@ def _resolve_overlaps(spans: list[Span]) -> list[_ResolvedRegion]:
 class Transformer:
     """Transform text using replacement state scoped to one request."""
 
-    def __init__(self, mode: Mode = "tokenize", detector: Detector | None = None) -> None:
+    def __init__(
+        self, mode: Mode = "tokenize", detector: Detector | None = None,
+        policy: CategoryPolicy | None = None,
+    ) -> None:
         if mode not in ("mask", "tokenize"):
             raise ValueError("mode must be 'mask' or 'tokenize'")
         self._mode = mode
         self._detector = detector
+        self._policy = policy if policy is not None else {}
         self._tokens: dict[tuple[Category, str], str] = {}
         self._counts: dict[Category, int] = {}
 
     def transform_text(self, text: str) -> str:
         """Replace detected regions while preserving the surrounding text."""
         detector = self._detector if self._detector is not None else detect
-        regions = _resolve_overlaps(detector(text))
+        candidates = detector(text)
+        if self._policy and any(self._policy.get(span.category) == "block" for span in candidates):
+            raise PolicyBlocked
+
+        regions = _resolve_overlaps(candidates)
         if not regions:
             return text
 
@@ -80,7 +89,7 @@ class Transformer:
             return "[REDACTED]"
 
         category = next(iter(region.categories))
-        if self._mode == "mask":
+        if self._policy.get(category, self._mode) == "mask":
             return f"[{category}]"
 
         key = (category, text[region.start:region.end])

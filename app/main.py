@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from app import transformation
 from app.detection import Span, span_sort_key
 from app.person import load_person_recognizer
+from app.policy import CATEGORY_POLICY_ENV, PolicyBlocked, parse_category_policy
 from app.provider import mock_chat_completion
 from app.schemas import ChatRequest
 
@@ -28,7 +29,9 @@ def get_detection_mode() -> DetectionMode:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    recognizer = load_person_recognizer() if get_detection_mode() == "hybrid" else None
+    hybrid = get_detection_mode() == "hybrid"
+    category_policy = parse_category_policy(os.getenv(CATEGORY_POLICY_ENV), hybrid=hybrid)
+    recognizer = load_person_recognizer() if hybrid else None
 
     def configured_detector(text: str) -> list[Span]:
         candidates = transformation.detect(text)
@@ -38,10 +41,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         return candidates
 
     application.state.detector = configured_detector
+    application.state.category_policy = category_policy
     try:
         yield
     finally:
         del application.state.detector
+        del application.state.category_policy
 
 
 app = FastAPI(title="DPDP Shield", openapi_url=None, lifespan=lifespan)
@@ -70,7 +75,9 @@ async def chat_completion(request: Request) -> JSONResponse:
         return _error_response(400, "invalid_request", "Invalid chat request.")
 
     try:
-        transformer = transformation.Transformer(TRANSFORMATION_MODE, request.app.state.detector)
+        transformer = transformation.Transformer(
+            TRANSFORMATION_MODE, request.app.state.detector, policy=request.app.state.category_policy
+        )
         messages = transformer.transform_messages(chat_request.messages)
         provider_request = {
             "model": MODEL,
@@ -78,6 +85,8 @@ async def chat_completion(request: Request) -> JSONResponse:
                 {"role": message.role, "content": message.content} for message in messages
             ],
         }
+    except PolicyBlocked:
+        return _error_response(403, "request_blocked", "Request blocked by local policy.")
     except Exception:
         return _error_response(
             500, "request_processing_failed", "Could not process the chat request."
@@ -98,6 +107,8 @@ async def chat_completion(request: Request) -> JSONResponse:
 
     try:
         content = transformer.transform_text(reply_text)
+    except PolicyBlocked:
+        return _error_response(403, "reply_blocked", "Provider reply withheld by local policy.")
     except Exception:
         return _error_response(
             500, "reply_processing_failed", "Could not process the provider reply."
