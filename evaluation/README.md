@@ -159,3 +159,13 @@ Add `--output /tmp/dpdp-hybrid-comparison.md` to save a new set of measurements.
 ## Phase 7 · Final comparison protocol
 
 The [frozen protocol](final-protocol.md) documents the final harness, the development-only rehearsal, and the separate authorization required for held-out execution.
+
+## Task 7.2C · Latency benchmark
+
+From the repository root, use the existing native Python 3.12 evaluation environment with the [pinned hybrid dependencies](#task-43b--hybrid-development-comparison).
+
+```sh
+evaluation/.venv/bin/python -m evaluation.benchmark_latency --output evaluation/results/latency.md
+```
+
+The benchmark compares the direct mock, rules gateway, and hybrid gateway in three sequential fresh processes. All three use the frozen development workload. For another run, pass a new `.md` path in an existing directory. The runner preserves existing reports. [Timing protocol](final-protocol.md#task-72c-latency-protocol)
