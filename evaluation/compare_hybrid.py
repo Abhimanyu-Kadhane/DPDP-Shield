@@ -31,17 +31,26 @@ VIEWS = tuple((category, (category,)) for category in CATEGORIES) + (
 CLEAN_GROUPS = (("All zero-entity", None), ("Ordinary clean", "clean"), ("Challenge negatives", "challenge"))
 
 
+def group_results(results: list[MessageResult]):
+    for name, language in GROUPS:
+        yield name, results if language is None else [r for r in results if r.language == language]
+
+
+def message_leakage(results: list[MessageResult]) -> list[int]:
+    sensitive = [r for r in results if r.calls and r.expected]
+    leaking = sum(any(outcome != "protected" for _, outcome in r.exposure) for r in sensitive)
+    return [len(sensitive), leaking]
+
+
 def summarize(results: list[MessageResult]) -> dict:
     groups = {}
-    for name, language in GROUPS:
-        rows = results if language is None else [r for r in results if r.language == language]
+    for name, rows in group_results(results):
+        entity = {view: dict(exposure_totals(rows, categories)) for view, categories in VIEWS}
         regions = overlap_rows(rows)
-        sensitive = [r for r in rows if r.calls and r.expected]
-        leaking = sum(any(outcome != "protected" for _, outcome in r.exposure) for r in sensitive)
         groups[name] = {
             "detection": {view: dict(detector_totals(rows, categories)) for view, categories in VIEWS},
-            "entity": {view: dict(exposure_totals(rows, categories)) for view, categories in VIEWS},
-            "message": [len(sensitive), leaking],
+            "entity": entity,
+            "message": message_leakage(rows),
             "clean": {label: clean_counts(rows, kind) for label, kind in CLEAN_GROUPS},
             "false_positive_messages": sum(bool(r.predicted - r.expected) for r in rows),
             "gateway": [len(rows), sum(r.calls > 0 for r in rows), sum(r.calls for r in rows),
@@ -53,7 +62,29 @@ def summarize(results: list[MessageResult]) -> dict:
             combined = sum((Counter(groups[name][measure][view]) for name in ("English", "Hinglish")), Counter())
             if Counter(groups["All"][measure][view]) != combined:
                 raise EvaluationError(f"Language totals do not reconcile for {view} {measure}")
+    for group in groups.values():
+        for measure in ("detection", "entity"):
+            for view, categories in VIEWS[len(CATEGORIES):]:
+                combined = sum((Counter(group[measure][category]) for category in categories), Counter())
+                if Counter(group[measure][view]) != combined:
+                    raise EvaluationError(f"Category totals do not reconcile for {view} {measure}")
+    for measure in ("message", "gateway"):
+        combined = [sum(counts) for counts in zip(groups["English"][measure], groups["Hinglish"][measure], strict=True)]
+        if groups["All"][measure] != combined:
+            raise EvaluationError(f"Language totals do not reconcile for {measure}")
+    for label, _ in CLEAN_GROUPS:
+        english, hinglish = (groups[name]["clean"][label] for name in ("English", "Hinglish"))
+        if groups["All"]["clean"][label] != tuple(a + b for a, b in zip(english, hinglish, strict=True)):
+            raise EvaluationError(f"Language totals do not reconcile for {label}")
     return groups
+
+
+def deterministic_digest(results: list[MessageResult]) -> str:
+    predictions = [
+        (r.id, sorted((span, count) for span, count in r.predicted.items() if span[0] in DETERMINISTIC))
+        for r in results
+    ]
+    return hashlib.sha256(json.dumps(predictions).encode()).hexdigest()
 
 
 def collect() -> dict:
@@ -82,14 +113,10 @@ def collect() -> dict:
     timings = sorted(r.request_seconds for r in results if r.request_seconds is not None)
     if len(timings) != len(records):
         raise EvaluationError(f"Missing HTTP timings in {mode} mode")
-    deterministic = [
-        (r.id, sorted((span, count) for span, count in r.predicted.items() if span[0] in DETERMINISTIC))
-        for r in results
-    ]
     return {
         "mode": mode,
         "dataset": digest,
-        "deterministic_digest": hashlib.sha256(json.dumps(deterministic).encode()).hexdigest(),
+        "deterministic_digest": deterministic_digest(results),
         "groups": summarize(results),
         "median_ms": 1000 * median(timings),
         "p95_ms": 1000 * timings[math.ceil(0.95 * len(timings)) - 1],
@@ -103,13 +130,13 @@ def collect() -> dict:
 
 
 def detection_cells(counts: dict) -> tuple[str, str, str, str]:
-    tp, fp, fn = (counts[key] for key in ("tp", "fp", "fn"))
+    tp, fp, fn = (counts.get(key, 0) for key in ("tp", "fp", "fn"))
     return f"{tp}/{fp}/{fn}", rate(tp, tp + fp), rate(tp, tp + fn), rate(2 * tp, 2 * tp + fp + fn)
 
 
 def entity_cells(counts: dict) -> tuple[str, str]:
     protected, partial, exposed = (counts.get(key, 0) for key in ("protected", "partial", "exposed"))
-    forwarded = counts["forwarded"]
+    forwarded = counts.get("forwarded", 0)
     return f"{protected}/{partial}/{exposed}", f"{partial + exposed}/{forwarded} ({rate(partial + exposed, forwarded)})"
 
 

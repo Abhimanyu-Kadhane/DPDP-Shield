@@ -155,3 +155,7 @@ evaluation/.venv/bin/python -m evaluation.compare_hybrid
 ```
 
 Add `--output /tmp/dpdp-hybrid-comparison.md` to save a new set of measurements. Each mode warms up on three synthetic requests and times the same 240 TestClient requests. Direct detection and coverage replay run outside the measured requests using the exact detector initialized by the gateway. The report separates model startup and process memory from the warm timing. Both language groups use the configured mode throughout inference, and the comparison groups them after the predictions have been produced. The saved report adds an interpretation of the results and keeps `rules` as the default recommendation.
+
+## Phase 7 · Final comparison protocol
+
+The [frozen protocol](final-protocol.md) documents the final harness, the development-only rehearsal, and the separate authorization required for held-out execution.

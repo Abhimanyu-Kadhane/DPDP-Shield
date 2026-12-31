@@ -7,6 +7,7 @@ import os
 import platform
 import subprocess
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,9 +44,14 @@ class MessageResult:
     exposure: list[tuple[SpanKey, str]] | None = None
     errors: list[str] = field(default_factory=list)
     request_seconds: float | None = None
+    error_code: str | None = None
+    forwarded_text: str | None = None
+    detection_valid: bool = True
 
 
 def detector_totals(results: list[MessageResult], categories: tuple[str, ...]) -> Counter:
+    if any(not result.detection_valid for result in results):
+        raise EvaluationError("Detection totals require valid predictions for every message")
     return exact_totals(
         (
             Counter({span: count for span, count in result.expected.items() if span[0] in categories}),
@@ -121,17 +127,43 @@ def request_payload(text: str) -> dict:
     return {"model": MODEL, "messages": [{"role": "user", "content": text}]}
 
 
-def evaluate(records: list[dict], *, warmup: tuple[str, ...] = ()) -> list[MessageResult]:
+def gateway_error_code(response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) else None
+
+
+def evaluate(
+    records: list[dict], *, warmup: tuple[str, ...] = (), frozen_mode: main.DetectionMode | None = None,
+) -> list[MessageResult]:
     if main.TRANSFORMATION_MODE != MODE:
         raise EvaluationError(f"Expected gateway transformation mode {MODE}")
     results = []
     provider = Mock(wraps=mock_chat_completion)
-    with (
-        TemporaryDirectory() as directory,
-        patch.dict(os.environ, {consent.DB_PATH_ENV: str(Path(directory) / "consent.sqlite3")}),
-        patch.object(main, "mock_chat_completion", provider),
-        TestClient(main.app, raise_server_exceptions=False, headers=CONSENT_HEADERS.copy()) as client,
-    ):
+    with TemporaryDirectory() as directory, ExitStack() as contexts:
+        database = Path(directory).resolve() / "consent.sqlite3"
+        environment = {consent.DB_PATH_ENV: str(database)}
+        if frozen_mode is not None:
+            environment.update({
+                main.DETECTION_MODE_ENV: frozen_mode,
+                main.CATEGORY_POLICY_ENV: "{}",
+                consent.RETENTION_DAYS_ENV: "30",
+            })
+        contexts.enter_context(patch.dict(os.environ, environment))
+        contexts.enter_context(patch.object(main, "mock_chat_completion", provider))
+        client = contexts.enter_context(
+            TestClient(main.app, raise_server_exceptions=False, headers=CONSENT_HEADERS.copy())
+        )
+        if frozen_mode is not None and (
+            main.get_detection_mode() != frozen_mode or main.MODEL != MODEL
+            or main.app.state.category_policy != {} or main.app.state.consent_db != database
+            or main.app.state.consent_retention_seconds != 30 * consent.SECONDS_PER_DAY
+        ):
+            raise EvaluationError("Effective gateway configuration differs from the final protocol")
         consent.set_decision(
             consent.database_path(), CONSENT_HEADERS["X-DPDP-Subject-ID"],
             CONSENT_HEADERS["X-DPDP-Purpose"], "granted",
@@ -154,22 +186,28 @@ def evaluate(records: list[dict], *, warmup: tuple[str, ...] = ()) -> list[Messa
             provider.reset_mock()
             payload = request_payload(text)
             try:
-                start_time = perf_counter()
+                start_time = perf_counter() if frozen_mode is None else None
                 response = client.post(CHAT_URL, json=payload)
-                result.request_seconds = perf_counter() - start_time
+                if start_time is not None:
+                    result.request_seconds = perf_counter() - start_time
                 result.status = response.status_code
                 if result.status != 200:
+                    result.error_code = gateway_error_code(response)
                     result.errors.append(f"HTTP {result.status}")
             except Exception as error:
                 result.errors.append(f"TestClient failed ({type(error).__name__})")
 
             try:
                 result.predicted = Counter((span.category, span.start, span.end) for span in detector(text))
+                result.detection_valid = not any(
+                    category not in CATEGORIES or not 0 <= start < end <= len(text)
+                    for category, start, end in result.predicted
+                )
+                if not result.detection_valid:
+                    result.errors.append("Detector returned an invalid span")
             except Exception as error:
-                raise EvaluationError(f"{result.id}: detector failed ({type(error).__name__})") from None
-            if any(category not in CATEGORIES or not 0 <= start < end <= len(text)
-                   for category, start, end in result.predicted):
-                raise EvaluationError(f"{result.id}: detector returned an invalid span")
+                result.detection_valid = False
+                result.errors.append(f"Independent detection failed ({type(error).__name__})")
 
             result.calls = provider.call_count
             if result.calls != 1:
@@ -179,10 +217,12 @@ def evaluate(records: list[dict], *, warmup: tuple[str, ...] = ()) -> list[Messa
                     captured = [provider_content(call.args, call.kwargs) for call in provider.call_args_list]
                     removed = verified_coverage(text, captured, detector)
                     result.exposure = [(span, exposure_for(span, removed)) for span in result.expected.elements()]
+                    result.forwarded_text = captured[0]
                 except EvaluationError as error:
                     result.errors.append(str(error))
                 except Exception as error:
                     result.errors.append(f"Transformer replay failed ({type(error).__name__})")
+
             results.append(result)
     provider.reset_mock()
     return results
@@ -369,13 +409,17 @@ def leakage_sections(results: list[MessageResult], groups) -> list[str]:
     ), table(("Language", "Forwarded sensitive messages", "Leaking messages", "Message leakage rate"), message_rows)]
 
 
-def load_development() -> tuple[list[dict], str]:
-    data = DEVELOPMENT.read_bytes()
+def load_frozen_jsonl(path: Path, expected_digest: str) -> tuple[list[dict], str]:
+    data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if digest != FROZEN_SHA256["development"]:
-        raise EvaluationError("Development dataset SHA-256 differs from the frozen hash")
+    if digest != expected_digest:
+        raise EvaluationError(f"{path.name} SHA-256 differs from the frozen hash")
     records = [json.loads(line) for line in data.decode("utf-8").removesuffix("\n").split("\n")]
     return records, digest
+
+
+def load_development() -> tuple[list[dict], str]:
+    return load_frozen_jsonl(DEVELOPMENT, FROZEN_SHA256["development"])
 
 
 def cli() -> None:
