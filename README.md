@@ -2,6 +2,34 @@
 
 DPDP Shield is a self-hosted HTTP gateway for text chat. It checks local consent for the requested purpose, then replaces detected email addresses, Indian mobile numbers, PANs, Aadhaar numbers, UPI payment addresses, and bank account numbers before passing a conversation to an in-process mock provider. It also scans the assistant reply before returning it. The default local setup needs no API key or model download.
 
+## Run with Docker Compose
+
+Start Docker Desktop or another Docker environment with Compose. From the project root, run the gateway and built-in mock in one container.
+
+```sh
+docker compose up --build
+```
+
+Open the [playground](http://127.0.0.1:8000/playground). In a second terminal, grant consent for the default synthetic subject and purpose, then select **Run preview**.
+
+```sh
+docker compose exec gateway python -m app.consent grant demo_001 support_summary
+```
+
+Withdraw consent, clean up expired records, or delete a synthetic subject using the same container and database.
+
+```sh
+docker compose exec gateway python -m app.consent withdraw demo_001 support_summary
+docker compose exec gateway python -m app.consent cleanup
+docker compose exec gateway python -m app.consent delete demo_001
+```
+
+Run `docker compose down` for normal shutdown. Compose keeps `/app/data/consent.sqlite3` in the `consent-data` named volume across container recreation. Native Python uses its own consent database unless you explicitly configure shared storage.
+
+**Destructive reset.** `docker compose down --volumes` removes the project's consent volume and all records in it.
+
+The image runs the rules detector. Hybrid remains an optional [native Python setup](#detection-mode). Compose passes through `DPDP_CATEGORY_POLICY` when set and uses a 30-day retention period unless `DPDP_CONSENT_RETENTION_DAYS` is set. The gateway validates both settings at startup.
+
 ## Set up on macOS
 
 Use Python 3.12. From the project root, create a virtual environment and install the pinned dependencies.

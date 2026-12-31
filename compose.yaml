@@ -1,0 +1,15 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DPDP_CONSENT_DB_PATH: /app/data/consent.sqlite3
+      DPDP_CONSENT_RETENTION_DAYS: "${DPDP_CONSENT_RETENTION_DAYS-30}"
+      DPDP_DETECTION_MODE: rules
+      DPDP_CATEGORY_POLICY:
+    volumes:
+      - consent-data:/app/data
+
+volumes:
+  consent-data:

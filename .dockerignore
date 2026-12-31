@@ -1,0 +1,17 @@
+# Only build inputs and application runtime files enter the build context.
+**
+!.dockerignore
+!Dockerfile
+!requirements-runtime.txt
+!app/__init__.py
+!app/consent.py
+!app/detection.py
+!app/main.py
+!app/person.py
+!app/policy.py
+!app/provider.py
+!app/schemas.py
+!app/transformation.py
+!app/playground/index.html
+!app/playground/playground.js
+!app/playground/styles.css

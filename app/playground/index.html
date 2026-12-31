@@ -99,8 +99,9 @@
           <pre id="response-text" class="empty" tabindex="0"
                aria-labelledby="response-heading">The protected reply or gateway error will appear here.</pre>
           <div id="consent-help" class="hint" hidden>
-            <p>Use the local consent CLI for the subject and purpose you selected. For the defaults, run:</p>
-            <code>python -m app.consent grant demo_001 support_summary</code>
+            <p>Grant consent for the selected subject and purpose. These commands use the defaults.</p>
+            <p>Docker Compose <code>docker compose exec gateway python -m app.consent grant demo_001 support_summary</code></p>
+            <p>Native Python <code>python -m app.consent grant demo_001 support_summary</code></p>
           </div>
         </section>
       </div>
