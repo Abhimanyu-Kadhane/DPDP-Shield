@@ -1,107 +1,42 @@
 # DPDP Shield
 
-DPDP Shield is a self-hosted HTTP gateway for text chat. It checks local consent for the requested purpose, then replaces detected email addresses, Indian mobile numbers, PANs, Aadhaar numbers, UPI payment addresses, and bank account numbers before passing a conversation to an in-process mock provider. It also scans the assistant reply before returning it. The default local setup needs no API key or model download.
+DPDP Shield is a self-hosted privacy gateway for text chat. Its only provider is a built-in local mock. The gateway checks consent for the requested purpose, transforms detected personal identifiers in the conversation, and scans the assistant reply before returning it. The playground shows the actual payload sent to the mock. The default rules configuration needs no API key or model download.
 
-## Run with Docker Compose
+| Synthetic input | Actual mock input |
+| --- | --- |
+| My refund for ORD-7314 is overdue. Email refund.queue@example.com or call 98765-42109. My PAN is KLMNP5827Q. | My refund for ORD-7314 is overdue. Email `[EMAIL_1]` or call `[MOBILE_1]`. My PAN is `[PAN_1]`. |
 
-Start Docker Desktop or another Docker environment with Compose. From the project root, run the gateway and built-in mock in one container.
+[Quickstart](#quickstart) · [Chat API](#chat-api) · [Held-out results](#held-out-results) · [Latency](#latency)
+
+![DPDP Shield playground after a successful refund preview, showing the request JSON, actual mock payload, HTTP 200, detected candidates, and protected reply](docs/images/playground.png)
+
+## Quickstart
+
+With Docker running and Compose available, run this from the repository root.
 
 ```sh
 docker compose up --build
 ```
 
-Open the [playground](http://127.0.0.1:8000/playground). In a second terminal, grant consent for the default synthetic subject and purpose, then select **Run preview**.
+Open the [playground](http://127.0.0.1:8000/playground). With a fresh volume, a preview returns HTTP `403` and `consent_denied` before calling the mock. Grant consent for the default synthetic subject and purpose in a second terminal.
 
 ```sh
 docker compose exec gateway python -m app.consent grant demo_001 support_summary
 ```
 
-Withdraw consent, clean up expired records, or delete a synthetic subject using the same container and database.
+Keep `demo_001` and `support_summary` selected, then choose **Run preview**. Use synthetic data only.
 
-```sh
-docker compose exec gateway python -m app.consent withdraw demo_001 support_summary
-docker compose exec gateway python -m app.consent cleanup
-docker compose exec gateway python -m app.consent delete demo_001
-```
+Run `docker compose down` to stop the service. The `consent-data` named volume keeps the SQLite records across container recreation.
 
-Run `docker compose down` for normal shutdown. Compose keeps `/app/data/consent.sqlite3` in the `consent-data` named volume across container recreation. Native Python uses its own consent database unless you explicitly configure shared storage.
+**Destructive volume removal.** `docker compose down --volumes` deletes the project's consent volume and its records.
 
-**Destructive reset.** `docker compose down --volumes` removes the project's consent volume and all records in it.
+## Chat API
 
-The image runs the rules detector. Hybrid remains an optional [native Python setup](#detection-mode). Compose passes through `DPDP_CATEGORY_POLICY` when set and uses a 30-day retention period unless `DPDP_CONSENT_RETENTION_DAYS` is set. The gateway validates both settings at startup.
+`POST /v1/chat/completions` accepts `application/json` with exactly two fields. Set `model` to `"mock"` and supply a nonempty, ordered `messages` array. Each message accepts only `role` (`system`, `user`, or `assistant`) and a plain string `content`. Supply both consent headers exactly once.
 
-## Set up on macOS
+The gateway rejects unknown fields, streaming options (including `stream: false`), tools and function calling, images and file uploads, non-text content, and other model names. External LLM forwarding is unsupported.
 
-Use Python 3.12. From the project root, create a virtual environment and install the pinned dependencies.
-
-```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-## Run locally
-
-```sh
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-The server listens on `127.0.0.1:8000` with request access logging and API documentation disabled.
-
-### Local purpose and consent
-
-Every chat request requires exactly one `X-DPDP-Subject-ID` header and one `X-DPDP-Purpose` header. The subject must match `demo_[0-9]{3}` using ASCII digits. The supported purposes are `support_summary` and `feedback_analysis`. Each exact subject and purpose pair requires its own explicit grant. Consent context stays in the headers and is excluded from both the chat JSON schema and the provider payload.
-
-The gateway initializes `data/consent.sqlite3` under the project root at startup. To use another on-disk file, set `DPDP_CONSENT_DB_PATH` to the same path for the server and CLI. Relative overrides resolve from each process’s working directory. An empty setting or SQLite URI is rejected. Unusable storage stops startup.
-
-From the project root, grant permission for the request below. The CLI can create the database before the server starts.
-
-```sh
-python -m app.consent grant demo_001 support_summary
-```
-
-To withdraw that permission, run the following command. Running `grant` again replaces the withdrawn decision.
-
-```sh
-python -m app.consent withdraw demo_001 support_summary
-```
-
-A missing, withdrawn or expired grant returns HTTP `403` with `consent_denied`. A request-time storage failure or invalid stored record returns HTTP `503` with `consent_unavailable`. Both stop forwarding.
-
-### Retention and deletion
-
-`DPDP_CONSENT_RETENTION_DAYS` defaults to 30 and accepts ASCII whole days from 1 through 3650. The gateway validates it at startup and uses that value until restart. Grants and withdrawals expire when `now >= updated_at + (retention_days * 86400)`, using integer UTC Unix seconds. The gateway enforces expiry on every lookup, including before cleanup. Each new grant or withdrawal writes a fresh timestamp.
-
-Changing retention applies to existing rows on the next gateway startup or cleanup run. Increasing it can make an expired grant valid again if the row is still stored. Use the same retention setting for the gateway and cleanup.
-
-Run cleanup manually to remove expired grants and withdrawals. To remove every consent record for a specific synthetic subject, regardless of age or purpose, use `delete`.
-
-```sh
-python -m app.consent cleanup
-python -m app.consent delete demo_001
-```
-
-Both commands require an existing database and print the number of rows removed. Repeating either command returns zero if no more rows qualify. Subject deletion preserves other subjects. Withdrawal keeps a withdrawn decision for one purpose, expiry makes a stored record unusable under the active policy, and deletion removes the row. Committed withdrawals and deletions affect later authorization checks without a restart. Previously authorized requests may finish, and deletion cannot recall previously forwarded data. Logical database deletion does not guarantee forensic erasure from storage or backups.
-
-SQLite stores only the synthetic subject ID, purpose, current decision and UTC Unix timestamp for each pair. Chat and reply bodies, transformed text, detected identifiers and spans, token mappings, provider credentials and raw errors stay out of the database.
-
-The demo trusts the local caller to supply a synthetic identity. It provides no authentication or proof of real-world consent.
-
-### Detection mode
-
-`DPDP_DETECTION_MODE=rules` is the default and needs only the standard project environment. For experimental hybrid `PERSON` detection, install the gateway and pinned CPU model in the same separate Python environment, then start with `DPDP_DETECTION_MODE=hybrid`.
-
-```sh
-python3.12 -m venv evaluation/.venv
-evaluation/.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt -r evaluation/requirements-ner.txt
-DPDP_DETECTION_MODE=hybrid evaluation/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Hybrid is intended for English-oriented local experiments. It scans every message and reply with the same detector, with no automatic language routing or address recognition. Development results show many false positives in Hinglish. The model initializes once per process at startup. An invalid mode or missing or unusable model stops startup. Request inference failures prevent forwarding, and reply inference failures withhold the reply. CPU inference runs synchronously on the gateway event loop, so other work on that loop can wait during a scan. See the [development comparison](evaluation/results/hybrid-comparison.md) for measured tradeoffs.
-
-## Send a chat request
-
-`POST /v1/chat/completions` accepts non-streaming requests with `Content-Type: application/json`, including parameters such as `charset=utf-8`. The JSON object accepts only `model` set to `"mock"` and a nonempty `messages` list. Each message accepts only `role` (`system`, `user`, or `assistant`) and a string `content`. Extra fields, including `stream: false` and `tools`, are rejected. Content arrays, images, and file uploads are unsupported.
+With the default grant from the quickstart, send a normal chat request.
 
 ```sh
 curl -sS http://127.0.0.1:8000/v1/chat/completions \
@@ -116,15 +51,13 @@ curl -sS http://127.0.0.1:8000/v1/chat/completions \
   ]}'
 ```
 
-The built-in mock always returns the same synthetic assistant text. The gateway returns HTTP `200` with this body.
+The mock returns a fixed synthetic reply. The gateway protects it and returns HTTP `200` with this body.
 
 ```json
 {"model":"mock","choices":[{"message":{"role":"assistant","content":"The customer is waiting for a refund."}}]}
 ```
 
-## Inspect what the provider receives
-
-The integration test captures this exact argument for the documented request in the default `tokenize` mode.
+The [round-trip test](tests/test_round_trip.py) independently captures this actual mock argument in the default rules configuration.
 
 ```json
 {
@@ -138,65 +71,127 @@ The integration test captures this exact argument for the documented request in 
 }
 ```
 
-```sh
-python -m pytest tests/test_round_trip.py -k transforms_all_roles_and_reuses_tokens_in_reply -v
+### Playground and preview API
+
+`GET /playground` serves the local JSON editor. It submits to `POST /playground/preview`, which uses the same request schema, consent headers, and gateway pipeline as the chat endpoint. The preview preserves the HTTP status and returns the protected body or fixed gateway error in `response`. It also returns `provider_called`, `provider_payload`, `request_categories`, `reply_categories`, and `elapsed_ms`. Category counts measure candidate occurrences before replacement, so repeated values and overlaps can affect them.
+
+When the request stops before forwarding, `provider_called` is false and `provider_payload` is null. A post-call failure retains the captured mock argument and withholds the raw reply. Preview responses use `Cache-Control: no-store`.
+
+## How it works
+
+```mermaid
+flowchart TD
+    Client[Client or playground] --> Validate[Strict request validation]
+    Validate --> Consent[(SQLite consent lookup)]
+    Consent -->|Granted| Detect[Detection and category policy]
+    Detect --> Transform[Transform request]
+    Transform --> Mock[Built-in mock]
+    Mock --> Reply[Validate, scan and transform reply]
+    Reply --> Response[Client response]
+    Validate -->|Invalid| Denied[Reject before forwarding]
+    Consent -->|Denied| Denied
+    Detect -->|Blocked| Denied
+    Reply -->|Blocked or failed| Withheld[Withhold after mock call]
 ```
 
-In [the round-trip test](tests/test_round_trip.py), `provider.assert_called_once_with(...)` compares the entire captured payload and checks the call count. The test-local spy also injects an assistant reply with an echoed token, a repeated address, a new address, and extra metadata. The response assertion checks that the token stays intact, the repeated address reuses `[EMAIL_1]`, the new address becomes `[EMAIL_3]`, and the metadata is discarded. The live example uses the built-in fixed reply.
+Each request has its own in-memory token map. The same exact value in the same category reuses its numbered token across conversation history and the reply. The map is discarded afterward without restoring identifiers. Preview captures the argument at the mock call boundary so the displayed payload establishes what was forwarded, even if the reply is withheld later. SQLite stores consent decisions, with conversation data and token maps kept out of persistent storage.
 
-The tests use FastAPI `TestClient`, an isolated on-disk consent database, and pytest `caplog` to check that in-process logs exclude consent context, body text, identifiers, mappings and error details. Run the curl example against Uvicorn with `--no-access-log` to check live HTTP behavior and server output. The test-local spy verifies the provider payload.
+## Configuration
 
-## Replacement modes
+| Setting | Native Python | Docker Compose |
+| --- | --- | --- |
+| `DPDP_DETECTION_MODE` | `rules` by default. `hybrid` adds experimental CPU-only PERSON recognition. | Fixed to `rules`. The image omits spaCy and the model. |
+| `DPDP_CATEGORY_POLICY` | Unset or `{}` uses the global replacement mode. A JSON object with unique category keys can override it. | Passes through the setting when supplied. |
+| `DPDP_CONSENT_DB_PATH` | Defaults to `data/consent.sqlite3` under the project root. Use an on-disk path. Relative paths resolve from the process working directory. SQLite URIs and `:memory:` are rejected. | Set to `/app/data/consent.sqlite3` in the named volume. |
+| `DPDP_CONSENT_RETENTION_DAYS` | Defaults to `30`. Accepts ASCII whole numbers from `1` through `3650`. | Same default and range. Explicitly invalid values, including an empty value, are passed through for startup validation. |
 
-Set `TRANSFORMATION_MODE` in [`app/main.py`](app/main.py) to `"tokenize"` (default) or `"mask"`, then start or restart the server. Tokenization assigns numbered labels such as `[EMAIL_1]` and reuses them for the same category and exact value within one request. Masking uses category labels such as `[EMAIL]`. Both modes use `[REDACTED]` for the full region when different categories overlap.
+The global fallback is the source setting `TRANSFORMATION_MODE` in [app/main.py](app/main.py), which defaults to `"tokenize"` and also supports `"mask"`. A category policy can use `tokenize` for numbered tokens, `mask` for a category label such as `[EMAIL]`, or `block` to reject a request or withhold a reply. Keys are `EMAIL`, `MOBILE`, `PAN`, `AADHAAR`, `UPI`, `BANK_ACCOUNT`, and `PERSON` in hybrid mode only. Blocking checks every candidate before overlap resolution. Otherwise, overlapping candidates of different categories are replaced across their full union with `[REDACTED]`.
 
-The gateway shares one in-memory transformer across the request and reply, then discards its state. Identifiers are never automatically restored. The gateway does not store conversation history or token mappings.
-
-### Local category policy
-
-Set `DPDP_CATEGORY_POLICY` when starting the gateway to override the global mode for individual categories.
-
-```sh
-DPDP_CATEGORY_POLICY='{"EMAIL":"mask","MOBILE":"tokenize","PAN":"block","AADHAAR":"block"}' \
-  python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Use exact category names (`EMAIL`, `MOBILE`, `PAN`, `AADHAAR`, `UPI`, `BANK_ACCOUNT`, `PERSON`) and actions (`mask`, `tokenize`, `block`). `PERSON` policies require `DPDP_DETECTION_MODE=hybrid`. Categories without an override use `TRANSFORMATION_MODE`. Leave the setting unset or use `{}` to apply the global mode to every category. An empty string, invalid JSON, duplicate keys, or unsupported categories or actions stop startup.
-
-A block in any message, including history, rejects the entire conversation before calling the provider. A block in the provider reply withholds the entire reply after the provider call. The gateway checks all detected candidates for blocks before merging overlaps. Other mixed-category overlaps still use `[REDACTED]` for the full region. Policy enforcement depends on detection, so missed identifiers can pass through.
-
-## Errors
-
-Errors use the fixed shape `{"error":{"code":"…","message":"…"}}` with a gateway-authored message.
-
-| HTTP status | Error code | Trigger | Mock calls |
-| --- | --- | --- | --- |
-| `400` | `invalid_request` | Invalid JSON, unsupported fields, or invalid message content | 0 |
-| `400` | `invalid_consent_context` | Missing, empty, duplicate, malformed, or unsupported consent headers | 0 |
-| `403` | `consent_denied` | Consent is missing, withdrawn, or expired for the exact subject and purpose | 0 |
-| `503` | `consent_unavailable` | Consent storage lookup fails or returns an invalid record | 0 |
-| `403` | `request_blocked` | A detected category is blocked in the conversation | 0 |
-| `403` | `reply_blocked` | A detected category is blocked in the provider reply | 1 |
-| `415` | `unsupported_media_type` | Missing or unsupported `Content-Type` | 0 |
-| `500` | `request_processing_failed` | Request scan or transformation fails | 0 |
-| `502` | `provider_failure` | Mock raises or returns an unusable assistant message | 1 |
-| `500` | `reply_processing_failed` | Reply scan or transformation fails and the reply is withheld | 1 |
-
-## Detector limits
-
-[`app.detection.detect(text)`](app/detection.py) returns candidate categories and zero-based character ranges against the original string. The start is inclusive and the end is exclusive.
-
-- `EMAIL` covers common ASCII email addresses with dotted domains and a final suffix of at least two letters, such as `support+refund@example.co.in`.
-- `MOBILE` covers ten ASCII digits starting with `6`–`9`, with optional `+91` and an optional single ASCII space or hyphen after the prefix or between the two five-digit groups.
-- `PAN` covers five ASCII letters, four ASCII digits and one ASCII letter, in any letter case.
-- `AADHAAR` looks for 12 ASCII digits starting with `2`–`9`, either contiguous or in three four-digit groups. Grouping accepts horizontal spaces and ASCII, Unicode, or non-breaking hyphens. A spelling such as `Aadhaar`, `Aadhar` or `Adhar` must be linked to the number by nearby field wording. Competing order, account and serial cues, and neighboring digit or mask groups, suppress the match. The rule does not check a checksum or verify identity.
-- `UPI` looks for an ASCII alphanumeric alias with optional internal dots, underscores or hyphens, followed by `@` and a single alphanumeric handle starting with a letter. The rule looks for nearby payment evidence such as `UPI`, `VPA`, `pay`, `wallet` or `collect request`. Dotted domains and explicit tags, placeholders and sample labels are excluded by this rule. The rule does not check whether a handle is registered.
-- `BANK_ACCOUNT` looks for 9–18 ASCII digits and keeps leading zeroes. A grouped value can contain up to nine groups of up to eight digits, separated by horizontal spaces or hyphens. The rule requires a nearby label such as `savings account` or `bank khata`. A generic `account` or `a/c` label needs corroborating banking wording in the same clause. Nearby order, customer account, and other competing labels or explicit corrections can rule out a candidate. This range and grouping are project heuristics.
-
-The context rules look up to 64 characters on either side of a candidate and allow short English or Hinglish links to a cue. They generally stop at a sentence or field break. Unlabeled fields, cross-sentence corrections, and ambiguous groups of digits can remain unresolved. A mobile-shaped bank account can match both categories and is replaced over the entire overlap with `[REDACTED]`. Names, addresses and indirect clues may remain in the text. This release is limited to local text chat with the built-in mock. See the [development evaluation](evaluation/README.md) for the original and expanded measurements.
-
-## Run the complete test suite
+For example, this policy masks email and blocks PAN, so the default refund example is rejected before forwarding.
 
 ```sh
-python -m pytest
+DPDP_CATEGORY_POLICY='{"EMAIL":"mask","PAN":"block"}' docker compose up --build
 ```
+
+## Consent and retention
+
+`X-DPDP-Subject-ID` must match `demo_[0-9]{3}` using ASCII digits. `X-DPDP-Purpose` is either `support_summary` or `feedback_analysis`. Each exact pair needs its own explicit grant. Consent travels in headers and stays out of the request JSON and mock payload.
+
+```sh
+docker compose exec gateway python -m app.consent withdraw demo_001 support_summary
+docker compose exec gateway python -m app.consent cleanup
+docker compose exec gateway python -m app.consent delete demo_001
+```
+
+Withdrawal denies forwarding on subsequent checks for that pair. Run the grant command again to regrant and write a fresh timestamp. Lookup enforces expiry from the last decision timestamp even before manual `cleanup`, which removes expired grants and withdrawals. Increasing the retention window can reactivate expired grants that are still stored. Use the same retention setting for the gateway and cleanup.
+
+`delete` removes records for the selected subject across purposes and is safe to repeat. Both cleanup and deletion print the number of rows removed. Deleting local records cannot retract previously forwarded information or erase copies in backups.
+
+Compose and native Python use separate databases unless you explicitly configure shared storage. For native use, run the same subcommands with `python -m app.consent` and point the CLI and server at the same database.
+
+## Held-out results
+
+The final synthetic split contains **80 messages**, 40 English and 40 Hinglish, from 16 reserved template families. It includes 86 annotated entity occurrences and 20 zero-entity messages.
+
+| Measure | Rules | Hybrid |
+| --- | ---: | ---: |
+| Exact-span F1, six deterministic categories | 91.67% | 91.67% |
+| Exact-span F1, all eight annotated categories | 76.39% | 58.82% |
+| Forwarded entity leakage | 31/86 (36.05%) | 23/86 (26.74%) |
+| Forwarded sensitive messages with leakage | 25/60 (41.67%) | 20/60 (33.33%) |
+| False-positive spans, all eight categories | 3 | 58 |
+| Zero-entity messages flagged | 0/20 | 9/20 |
+
+The six deterministic categories are email, Indian mobile, PAN, Aadhaar, UPI, and bank account. The all-eight score also includes PERSON and ADDRESS. Hybrid adds experimental PERSON recognition, while ADDRESS recognition is unsupported in both modes. Leakage is measured against the actual mock input and counts partial exposure. On this split, hybrid reduced exposure and produced more false positives, especially in Hinglish. Rules remain the default. These measurements describe the synthetic split.
+
+[Full held-out report](evaluation/results/final-heldout-comparison.md) · [Frozen protocol](evaluation/final-protocol.md) · [Evaluation documentation](evaluation/README.md)
+
+## Latency
+
+| Configuration | Median | p95 |
+| --- | ---: | ---: |
+| Direct mock | 83 ns | 84 ns |
+| Rules gateway | 0.781 ms | 0.892 ms |
+| Hybrid gateway | 2.806 ms | 3.122 ms |
+
+Measured on an Apple M1 with 8 GiB RAM in native Python 3.12. Each configuration ran five passes over 240 synthetic development messages for 1,200 measured calls, sequentially at concurrency one. The direct baseline measures a fixed Python function call. Gateway timings include FastAPI TestClient and gateway processing, including SQLite consent and scanning. The results do not measure production network latency, concurrent throughput, or isolated detector overhead. [Full latency report](evaluation/results/latency.md)
+
+## Limitations
+
+- The gateway sees original input in memory. Detection can miss identifiers or replace ordinary text, and the playground can display any identifiers that pass through. Use synthetic data.
+- The [rules](app/detection.py) cover common ASCII email, Indian mobile and PAN formats. Aadhaar, UPI, and bank accounts depend on nearby identity, payment, or banking cues. Context rules look up to 64 characters on either side, so unlabeled fields, competing labels, or atypical formats can be missed. Pattern matches do not validate checksums or identities.
+- ADDRESS recognition is unsupported. Hybrid PERSON recognition is experimental and uses an English model on both languages without routing. Source-character coverage cannot establish anonymity.
+- The gateway trusts callers to supply synthetic identities. These headers do not authenticate callers or establish legal consent. Consent expiry is enforced at lookup, and expired records remain stored until manual cleanup or deletion.
+- The provider is an in-process mock. No live provider integration has been verified. The project makes no legal compliance or certification claim.
+
+## Native development
+
+From the repository root, use Python 3.12.
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m app.consent grant demo_001 support_summary
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+### Native hybrid
+
+For the optional hybrid mode, install the pinned CPU model in a separate environment and start the gateway with `hybrid`.
+
+```sh
+python3.12 -m venv evaluation/.venv
+evaluation/.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt -r evaluation/requirements-ner.txt
+DPDP_DETECTION_MODE=hybrid evaluation/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+### Tests
+
+Run the application suite from the root with the native environment active.
+
+```sh
+python -m pytest -q tests
+```
+
+[Evaluation documentation](evaluation/README.md) covers the separate evaluation environment, tests, reproduction commands, and held-out restrictions. Benchmark reproduction requires a fresh Markdown output path to preserve the committed report.
