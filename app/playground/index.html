@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Developer playground · DPDP Shield</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/playground/styles.css">
+  <script type="module" src="/playground/playground.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <span class="brand">DPDP Shield</span>
+      <span class="environment">Local mock</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <h1>Developer playground</h1>
+      <p><strong>Use synthetic data only.</strong> Detection can miss identifiers.</p>
+    </div>
+    <noscript><p>Enable JavaScript to run previews.</p></noscript>
+
+    <form id="preview-form" method="post" autocomplete="off">
+      <div class="toolbar">
+        <label class="field example-field" for="example">
+          Synthetic example
+          <select id="example">
+            <option value="refund">Refund complaint</option>
+            <option value="repeated">Repeated emails</option>
+            <option value="hinglish">Hinglish support</option>
+            <option value="financial">Financial identifiers</option>
+            <option value="clean">Clean order reference</option>
+          </select>
+        </label>
+        <label class="field" for="subject">
+          Synthetic subject ID
+          <input id="subject" type="text" value="demo_001" spellcheck="false"
+                 autocapitalize="off" autocorrect="off">
+        </label>
+        <label class="field" for="purpose">
+          Purpose
+          <select id="purpose">
+            <option value="support_summary">support_summary</option>
+            <option value="feedback_analysis">feedback_analysis</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button id="run" class="primary" type="submit">Run preview</button>
+          <button id="reset-preview" type="button">Reset</button>
+        </div>
+      </div>
+
+      <div class="comparison">
+        <section class="panel" aria-labelledby="request-heading">
+          <div class="panel-heading">
+            <h2 id="request-heading"><label for="request-json">Request JSON</label></h2>
+            <button id="format" class="compact" type="button">Format JSON</button>
+          </div>
+          <p id="format-error" class="field-error" hidden>Check the JSON syntax before formatting.</p>
+          <textarea id="request-json" class="code-surface" spellcheck="false"
+                    autocapitalize="off" autocorrect="off" aria-errormessage="format-error"></textarea>
+        </section>
+        <section class="panel" aria-labelledby="payload-heading">
+          <div class="panel-heading">
+            <h2 id="payload-heading">Actual mock payload</h2>
+          </div>
+          <pre id="provider-payload" class="code-surface empty" tabindex="0"
+               aria-labelledby="payload-heading">Run a preview to inspect what reaches the mock.</pre>
+        </section>
+      </div>
+    </form>
+
+    <section class="results" aria-labelledby="execution-heading">
+      <div class="execution-heading">
+        <h2 id="execution-heading">Execution</h2>
+        <p id="status" class="status" role="status" aria-atomic="true" data-tone="neutral">Ready</p>
+      </div>
+      <dl class="metrics">
+        <div><dt>HTTP status</dt><dd id="http-status">—</dd></div>
+        <div><dt>Mock called</dt><dd id="provider-called">—</dd></div>
+        <div><dt>Server time</dt><dd id="elapsed">—</dd></div>
+      </dl>
+
+      <div class="details">
+        <section aria-labelledby="categories-heading">
+          <h3 id="categories-heading">Detected candidates</h3>
+          <p class="hint">Occurrences per category, before replacements.</p>
+          <dl class="category-counts">
+            <div><dt>Request</dt><dd id="request-categories">—</dd></div>
+            <div><dt>Reply</dt><dd id="reply-categories">—</dd></div>
+          </dl>
+        </section>
+        <section aria-labelledby="response-heading">
+          <h3 id="response-heading">Protected response</h3>
+          <p id="error-code" hidden></p>
+          <pre id="response-text" class="empty" tabindex="0"
+               aria-labelledby="response-heading">The protected reply or gateway error will appear here.</pre>
+          <div id="consent-help" class="hint" hidden>
+            <p>Use the local consent CLI for the subject and purpose you selected. For the defaults, run:</p>
+            <code>python -m app.consent grant demo_001 support_summary</code>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

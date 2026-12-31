@@ -5,10 +5,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -22,6 +23,7 @@ from app.schemas import ChatRequest
 MODEL = "mock"
 TRANSFORMATION_MODE: transformation.Mode = "tokenize"
 DETECTION_MODE_ENV = "DPDP_DETECTION_MODE"
+_PLAYGROUND_DIR = Path(__file__).resolve().with_name("playground")
 DetectionMode = Literal["rules", "hybrid"]
 _ChatResult = tuple[int, dict[str, object]]
 
@@ -182,6 +184,30 @@ async def _process_chat(
 async def chat_completion(request: Request) -> JSONResponse:
     status_code, body = await _process_chat(request)
     return JSONResponse(status_code=status_code, content=body)
+
+
+@app.get("/playground")
+async def playground() -> FileResponse:
+    return FileResponse(
+        _PLAYGROUND_DIR / "index.html",
+        media_type="text/html",
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            ),
+        },
+    )
+
+
+@app.get("/playground/styles.css")
+async def playground_styles() -> FileResponse:
+    return FileResponse(_PLAYGROUND_DIR / "styles.css", media_type="text/css")
+
+
+@app.get("/playground/playground.js")
+async def playground_script() -> FileResponse:
+    return FileResponse(_PLAYGROUND_DIR / "playground.js", media_type="text/javascript")
 
 
 @app.post("/playground/preview")
