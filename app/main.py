@@ -1,6 +1,10 @@
 import os
+import time
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from copy import deepcopy
+from dataclasses import dataclass, field
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -9,7 +13,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app import consent, transformation
-from app.detection import Span, span_sort_key
+from app.detection import Category, Detector, Span, span_sort_key
 from app.person import load_person_recognizer
 from app.policy import CATEGORY_POLICY_ENV, PolicyBlocked, parse_category_policy
 from app.provider import mock_chat_completion
@@ -19,6 +23,26 @@ MODEL = "mock"
 TRANSFORMATION_MODE: transformation.Mode = "tokenize"
 DETECTION_MODE_ENV = "DPDP_DETECTION_MODE"
 DetectionMode = Literal["rules", "hybrid"]
+_ChatResult = tuple[int, dict[str, object]]
+
+
+@dataclass
+class _PreviewObservations:
+    provider_payload: dict[str, object] | None = None
+    request_categories: Counter[Category] = field(default_factory=Counter)
+    reply_categories: Counter[Category] = field(default_factory=Counter)
+
+    def observe_detector(self, detector: Detector) -> Detector:
+        def detect_and_count(text: str) -> list[Span]:
+            candidates = detector(text)
+            # Reply detection only runs after the mock call boundary.
+            counts = (
+                self.request_categories if self.provider_payload is None else self.reply_categories
+            )
+            counts.update(span.category for span in candidates)
+            return candidates
+
+        return detect_and_count
 
 
 def get_detection_mode() -> DetectionMode:
@@ -64,19 +88,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="DPDP Shield", openapi_url=None, lifespan=lifespan)
 
 
-def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(
-        status_code=status_code,
-        content={"error": {"code": code, "message": message}},
-    )
+def _chat_error(status_code: int, code: str, message: str) -> _ChatResult:
+    return status_code, {"error": {"code": code, "message": message}}
 
 
-@app.post("/v1/chat/completions")
-async def chat_completion(request: Request) -> JSONResponse:
+async def _process_chat(
+    request: Request, observations: _PreviewObservations | None = None
+) -> _ChatResult:
     content_type = request.headers.get("content-type", "")
     media_type = content_type.partition(";")[0].strip().lower()
     if media_type != "application/json":
-        return _error_response(
+        return _chat_error(
             415, "unsupported_media_type", "Content-Type must be application/json."
         )
 
@@ -84,7 +106,7 @@ async def chat_completion(request: Request) -> JSONResponse:
     try:
         chat_request = ChatRequest.model_validate_json(body)
     except ValidationError:
-        return _error_response(400, "invalid_request", "Invalid chat request.")
+        return _chat_error(400, "invalid_request", "Invalid chat request.")
 
     headers = request.headers.items()
     subjects = [value for name, value in headers if name.lower() == "x-dpdp-subject-id"]
@@ -93,7 +115,7 @@ async def chat_completion(request: Request) -> JSONResponse:
         len(subjects) != 1 or len(purposes) != 1
         or not consent.valid_context(subjects[0], purposes[0])
     ):
-        return _error_response(400, "invalid_consent_context", "Invalid consent context.")
+        return _chat_error(400, "invalid_consent_context", "Invalid consent context.")
 
     try:
         decision = await run_in_threadpool(
@@ -101,13 +123,16 @@ async def chat_completion(request: Request) -> JSONResponse:
             subjects[0], purposes[0], request.app.state.consent_retention_seconds,
         )
     except Exception:
-        return _error_response(503, "consent_unavailable", "Could not verify consent.")
+        return _chat_error(503, "consent_unavailable", "Could not verify consent.")
     if decision != "granted":
-        return _error_response(403, "consent_denied", "Consent is required for this purpose.")
+        return _chat_error(403, "consent_denied", "Consent is required for this purpose.")
 
     try:
+        detector = request.app.state.detector
+        if observations is not None:
+            detector = observations.observe_detector(detector)
         transformer = transformation.Transformer(
-            TRANSFORMATION_MODE, request.app.state.detector, policy=request.app.state.category_policy
+            TRANSFORMATION_MODE, detector, policy=request.app.state.category_policy
         )
         messages = transformer.transform_messages(chat_request.messages)
         provider_request = {
@@ -117,13 +142,15 @@ async def chat_completion(request: Request) -> JSONResponse:
             ],
         }
     except PolicyBlocked:
-        return _error_response(403, "request_blocked", "Request blocked by local policy.")
+        return _chat_error(403, "request_blocked", "Request blocked by local policy.")
     except Exception:
-        return _error_response(
+        return _chat_error(
             500, "request_processing_failed", "Could not process the chat request."
         )
 
     try:
+        if observations is not None:
+            observations.provider_payload = deepcopy(provider_request)
         reply = mock_chat_completion(provider_request)
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
             raise ValueError("Expected an assistant message.")
@@ -132,22 +159,46 @@ async def chat_completion(request: Request) -> JSONResponse:
             raise ValueError("Expected text content.")
         reply_text.encode("utf-8")  # Reject text the JSON response cannot encode.
     except Exception:
-        return _error_response(
+        return _chat_error(
             502, "provider_failure", "Provider failed to return a usable reply."
         )
 
     try:
         content = transformer.transform_text(reply_text)
     except PolicyBlocked:
-        return _error_response(403, "reply_blocked", "Provider reply withheld by local policy.")
+        return _chat_error(403, "reply_blocked", "Provider reply withheld by local policy.")
     except Exception:
-        return _error_response(
+        return _chat_error(
             500, "reply_processing_failed", "Could not process the provider reply."
         )
 
+    return 200, {
+        "model": MODEL,
+        "choices": [{"message": {"role": "assistant", "content": content}}],
+    }
+
+
+@app.post("/v1/chat/completions")
+async def chat_completion(request: Request) -> JSONResponse:
+    status_code, body = await _process_chat(request)
+    return JSONResponse(status_code=status_code, content=body)
+
+
+@app.post("/playground/preview")
+async def playground_preview(request: Request) -> JSONResponse:
+    start = time.perf_counter()
+    observations = _PreviewObservations()
+    status_code, body = await _process_chat(request, observations)
+    elapsed_ms = (time.perf_counter() - start) * 1000
     return JSONResponse(
-        {
-            "model": MODEL,
-            "choices": [{"message": {"role": "assistant", "content": content}}],
-        }
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+        content={
+            "provider_called": observations.provider_payload is not None,
+            "provider_payload": observations.provider_payload,
+            "request_categories": observations.request_categories,
+            "reply_categories": observations.reply_categories,
+            "elapsed_ms": elapsed_ms,
+            "response": body,
+        },
     )

@@ -1,3 +1,4 @@
+from copy import deepcopy
 from unittest.mock import Mock, call
 
 import pytest
@@ -5,6 +6,7 @@ import pytest
 from app import main, transformation
 
 CHAT_URL = "/v1/chat/completions"
+PREVIEW_URL = "/playground/preview"
 PROVIDER_FAILURE_MARKER = "Provider failure checkpoint amber-sparrow"
 PROVIDER_FAILURE_EMAIL = "phase3-provider-error@example.com"
 PROVIDER_FAILURE_DETAIL = f"{PROVIDER_FAILURE_MARKER}: {PROVIDER_FAILURE_EMAIL}"
@@ -454,3 +456,178 @@ def test_detector_failure_in_reply_withholds_provider_text(gateway, monkeypatch,
         "ORD-4721",
         "[EMAIL_1]",
     )
+
+
+def assert_preview(response, status, *, payload, request_categories=None, reply_categories=None):
+    assert response.status_code == status
+    assert response.headers["cache-control"] == "no-store"
+    preview = response.json()
+    body = preview.pop("response")
+    elapsed_ms = preview.pop("elapsed_ms")
+    assert type(elapsed_ms) in (int, float) and 0 <= elapsed_ms < float("inf")
+    assert preview.pop("provider_called") is (payload is not None)
+    assert preview == {
+        "provider_payload": payload,
+        "request_categories": request_categories or {},
+        "reply_categories": reply_categories or {},
+    }
+    return body
+
+
+def test_preview_captures_actual_mock_argument_and_counts_candidates(
+    granted_client, provider, monkeypatch, caplog,
+):
+    monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"PAN":"mask"}')
+    detector = Mock(wraps=transformation.detect)
+    monkeypatch.setattr(transformation, "detect", detector)
+    email = "preview-owner@example.com"
+    pan = "ABCDE1234F"
+    sent = []
+    messages = [
+        {"role": "system", "content": f"Ask {email}."},
+        {"role": "user", "content": f"Ask {email} about PAN {pan}."},
+    ]
+    reply_text = f"PAN {pan} was checked twice: {pan}."
+    metadata = "preview-private-metadata@example.com"
+    mutated = "preview-provider-mutation@example.com"
+
+    def capture_and_mutate(payload):
+        sent.append(deepcopy(payload))
+        payload["messages"][0]["content"] = mutated
+        return {"role": "assistant", "content": reply_text, "metadata": metadata}
+
+    provider.side_effect = capture_and_mutate
+    with granted_client as client:
+        response = client.post(PREVIEW_URL, json={"model": "mock", "messages": messages})
+
+    provider.assert_called_once()
+    assert sent == [{"model": "mock", "messages": [
+        {"role": "system", "content": "Ask [EMAIL_1]."},
+        {"role": "user", "content": "Ask [EMAIL_1] about PAN [PAN]."},
+    ]}]
+    assert detector.call_args_list == [call(message["content"]) for message in messages] + [call(reply_text)]
+    assert assert_preview(
+        response, 200, payload=sent[0], request_categories={"EMAIL": 2, "PAN": 1},
+        reply_categories={"PAN": 2},
+    ) == {
+        "model": "mock",
+        "choices": [{"message": {"role": "assistant", "content": "PAN [PAN] was checked twice: [PAN]."}}],
+    }
+    private_text = (email, pan, reply_text, metadata, mutated, "demo_001", "support_summary")
+    assert all(value not in response.text for value in private_text)
+    assert_logs_exclude(caplog, *private_text, "Ask [EMAIL_1] about PAN", "[PAN] was checked twice")
+
+
+@pytest.mark.parametrize(
+    "headers, fields, status, error",
+    [
+        pytest.param({"Content-Type": "text/plain"}, {"stream": False}, 415,
+                     "unsupported_media_type", id="media-type-first"),
+        pytest.param({"X-DPDP-Purpose": ""}, {"stream": False}, 400, "invalid_request", id="schema-first"),
+        pytest.param({"X-DPDP-Purpose": ""}, {}, 400, "invalid_consent_context", id="invalid-context"),
+        pytest.param({"X-DPDP-Subject-ID": "demo_002"}, {}, 403, "consent_denied", id="denied"),
+    ],
+)
+def test_preview_rejects_before_detection(gateway, monkeypatch, caplog, headers, fields, status, error):
+    client, provider = gateway
+    detector = Mock(wraps=transformation.detect)
+    monkeypatch.setattr(transformation, "detect", detector)
+    original = "Preview admission marker: ask preview-admission@example.com."
+    request = {"model": "mock", "messages": [{"role": "user", "content": original}], **fields}
+
+    response = client.post(PREVIEW_URL, json=request, headers=headers)
+
+    provider.assert_not_called()
+    detector.assert_not_called()
+    assert assert_preview(response, status, payload=None)["error"]["code"] == error
+    assert_error_excludes(response, caplog, original, "preview-admission@example.com", "demo_002")
+
+
+def test_preview_counts_overlapping_candidates_up_to_request_block(granted_client, provider, monkeypatch, caplog):
+    monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"MOBILE":"block"}')
+    detector = Mock(wraps=transformation.detect)
+    monkeypatch.setattr(transformation, "detect", detector)
+    first = "Ask preview-before-block@example.com."
+    blocked = "Bank account: 84632-59715."
+    unscanned = "PAN ABCDE1234F arrived later."
+
+    with granted_client as client:
+        response = client.post(PREVIEW_URL, json={"model": "mock", "messages": [
+            {"role": "system", "content": first},
+            {"role": "user", "content": blocked},
+            {"role": "assistant", "content": unscanned},
+        ]})
+
+    provider.assert_not_called()
+    assert detector.call_args_list == [call(first), call(blocked)]
+    assert assert_preview(
+        response, 403, payload=None, request_categories={"EMAIL": 1, "BANK_ACCOUNT": 1, "MOBILE": 1},
+    ) == {"error": {"code": "request_blocked", "message": "Request blocked by local policy."}}
+    assert_error_excludes(response, caplog, first, blocked, unscanned, "84632-59715")
+
+
+@pytest.mark.parametrize(
+    "failure, status, code, message",
+    [
+        ("exception", 502, "provider_failure", "Provider failed to return a usable reply."),
+        ("invalid_reply", 502, "provider_failure", "Provider failed to return a usable reply."),
+        ("reply_blocked", 403, "reply_blocked", "Provider reply withheld by local policy."),
+        ("reply_processing", 500, "reply_processing_failed", "Could not process the provider reply."),
+    ],
+)
+def test_preview_keeps_payload_after_mock_failure(
+    granted_client, provider, monkeypatch, caplog, failure, status, code, message,
+):
+    email = "preview-dispatch@example.com"
+    reply_text = "Preview raw reply cobalt-fern: PAN ABCDE1234F."
+    metadata = "preview-raw-reply-metadata@example.com"
+    detail = "Preview raw failure detail ochre-lark."
+    provider.return_value = {"role": "assistant", "content": reply_text, "metadata": metadata}
+    reply_categories = {}
+    if failure == "exception":
+        provider.side_effect = RuntimeError(detail)
+    elif failure == "invalid_reply":
+        provider.return_value["role"] = "user"
+    elif failure == "reply_blocked":
+        monkeypatch.setenv(main.CATEGORY_POLICY_ENV, '{"PAN":"block"}')
+        reply_categories = {"PAN": 1}
+    else:
+        fail_detection_on(monkeypatch, reply_text, detail)
+
+    with granted_client as client:
+        response = client.post(PREVIEW_URL, json={"model": "mock", "messages": [
+            {"role": "user", "content": f"Ask {email}."},
+        ]})
+
+    provider.assert_called_once_with({"model": "mock", "messages": [
+        {"role": "user", "content": "Ask [EMAIL_1]."},
+    ]})
+    assert assert_preview(
+        response, status, payload=provider.call_args.args[0], request_categories={"EMAIL": 1},
+        reply_categories=reply_categories,
+    ) == {"error": {"code": code, "message": message}}
+    assert_error_excludes(response, caplog, email, reply_text, metadata, detail, "ABCDE1234F")
+    assert_logs_exclude(caplog, "Ask [EMAIL_1].")
+
+
+def test_preview_observations_are_isolated_and_chat_stays_plain(gateway):
+    client, provider = gateway
+    provider.return_value = {"role": "assistant", "content": "Ask preview-isolation@example.com."}
+    first = {"model": "mock", "messages": [{"role": "user", "content": "Ask preview-isolation@example.com."}]}
+    response = client.post(PREVIEW_URL, json=first)
+    assert_preview(
+        response, 200, payload=provider.call_args.args[0],
+        request_categories={"EMAIL": 1}, reply_categories={"EMAIL": 1},
+    )
+
+    provider.return_value = {"role": "assistant", "content": "The refund is pending."}
+    second = {"model": "mock", "messages": [{"role": "user", "content": "Check the refund."}]}
+    preview = client.post(PREVIEW_URL, json=second)
+    chat = client.post(CHAT_URL, json=second)
+
+    assert provider.call_count == 3
+    assert chat.status_code == 200
+    assert assert_preview(preview, 200, payload=second) == chat.json() == {
+        "model": "mock",
+        "choices": [{"message": {"role": "assistant", "content": "The refund is pending."}}],
+    }
